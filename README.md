@@ -537,6 +537,21 @@ Frigo-owned lifecycle locks are a practical boundary, not a security boundary.
 - `git worktree remove --force` still respects Frigo's owned lifecycle lock;
 - `git worktree remove --force --force` can remove a locked worktree, so the shared history remains the recovery point.
 
+### Moving a linked worktree
+
+Frigo's lifecycle lock also blocks `git worktree move`. To move a linked worktree, move its directory, then reconnect it.
+
+```bash
+mv ../feature ../feature-moved
+cd ../feature-moved
+git worktree repair
+frigo doctor --repair
+```
+
+`frigo doctor --repair` records the new location only when Git's worktree administration and Frigo's pointer agree on it. Until Frigo records the new location, ordinary Frigo commands in the moved worktree fail.
+
+Exclusion updates keep a linked worktree's managed paths excluded while Git still records the worktree, even when its recorded directory is missing. If that worktree's Frigo pointer is also missing, exclusion updates fail instead of dropping its paths.
+
 ### frigo history is local
 
 frigo history belongs to the current repository clone.

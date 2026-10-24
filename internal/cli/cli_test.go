@@ -958,6 +958,13 @@ func TestMovedLinkedWorktreeStaysExcludedDuringSyncFromMainWorktree(t *testing.T
 		}
 		assertExcluded("after adding " + file)
 	}
+	if got := invoke(t, moved, "doctor", "--repair"); got.code != 0 {
+		t.Fatalf("doctor --repair in moved worktree: %+v", got)
+	}
+	if got := invoke(t, moved, "doctor"); got.code != 0 {
+		t.Fatalf("doctor in moved worktree: %+v", got)
+	}
+	assertExcluded("after doctor repair")
 }
 
 func invoke(t *testing.T, root string, args ...string) result {
