@@ -180,7 +180,7 @@ func unionPaths(repo repository.Repository, owned registry.Registry) ([]string, 
 	if commonStoreExists {
 		files = append(files, filepath.Join(repo.CommonFrigoDir, "registry.json"))
 	}
-	linked, err := liveLinkedRegistryPaths(repo)
+	linked, err := linkedRegistryPaths(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func unionPaths(repo repository.Repository, owned registry.Registry) ([]string, 
 	return paths, nil
 }
 
-func liveLinkedRegistryPaths(repo repository.Repository) ([]string, error) {
+func linkedRegistryPaths(repo repository.Repository) ([]string, error) {
 	adminRoot := filepath.Join(repo.CommonDir, "worktrees")
 	if ok, err := realDirectoryExists(adminRoot); err != nil || !ok {
 		return nil, err
@@ -243,24 +243,6 @@ func liveLinkedRegistryPaths(repo repository.Repository) ([]string, error) {
 		if ok, _ := realDirectoryExists(admin); !ok {
 			continue
 		}
-		checkoutGitFile, ok := readPathFile(filepath.Join(admin, "gitdir"), "")
-		if !ok {
-			continue
-		}
-		checkoutGitFile = resolveRelationshipPath(admin, checkoutGitFile)
-		if filepath.Base(checkoutGitFile) != ".git" {
-			continue
-		}
-		checkoutRoot := filepath.Clean(filepath.Dir(checkoutGitFile))
-		adminFromCheckout, ok := readPathFile(checkoutGitFile, "gitdir: ")
-		if !ok {
-			continue
-		}
-		adminFromCheckout = resolveRelationshipPath(checkoutRoot, adminFromCheckout)
-		if adminFromCheckout != filepath.Clean(admin) {
-			continue
-		}
-
 		pointerPath := filepath.Join(admin, "frigo-id")
 		if exists, _ := regularFileExists(pointerPath); !exists {
 			continue
@@ -278,7 +260,7 @@ func liveLinkedRegistryPaths(repo repository.Repository) ([]string, error) {
 			continue
 		}
 		manifest, err := metadata.Load(manifestPath)
-		if err != nil || manifest.ID != id || manifest.WorktreePath != checkoutRoot {
+		if err != nil || manifest.ID != id {
 			continue
 		}
 		registryPath := filepath.Join(store, "registry.json")
