@@ -79,11 +79,8 @@ func (w *Workspace) showLocked(ctx context.Context, revision string, rawPaths []
 		return "", err
 	}
 
-	args := []string{"show", "--no-ext-diff", "--no-textconv", "--no-color", oid}
-	if len(paths) > 0 {
-		args = append(args, "--")
-		args = append(args, paths...)
-	}
+	args := []string{"show", "--no-ext-diff", "--no-textconv", "--no-color", oid, "--"}
+	args = append(args, paths...)
 	output, err := w.privateOutput(ctx, w.git.WithEnv("GIT_ATTR_NOSYSTEM=1"), args...)
 	if err != nil {
 		return "", fmt.Errorf("show frigo commit %s: %w", oid, err)

@@ -75,7 +75,7 @@ func TestShowNameStatusIgnoresMissingOrderFile(t *testing.T) {
 	}
 }
 
-func TestMachineHistoryIgnoresOIDNamedFile(t *testing.T) {
+func TestHistoryIgnoresOIDNamedFile(t *testing.T) {
 	ws, root := committedWorkspace(t, "PLAN.md", "saved\n")
 	t.Chdir(root)
 	ctx := context.Background()
@@ -84,6 +84,14 @@ func TestMachineHistoryIgnoresOIDNamedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	reads := map[string]func() ([]byte, error){
+		"human-log": func() ([]byte, error) {
+			got, err := ws.Log(ctx)
+			return []byte(got), err
+		},
+		"human-show": func() ([]byte, error) {
+			got, err := ws.Show(ctx, "", nil)
+			return []byte(got), err
+		},
 		"log":         func() ([]byte, error) { return ws.LogPorcelain(ctx, LogOptions{}) },
 		"name-status": func() ([]byte, error) { return ws.ShowNameStatus(ctx, "HEAD", nil) },
 		"patch":       func() ([]byte, error) { return ws.ShowPatch(ctx, "HEAD", nil) },
