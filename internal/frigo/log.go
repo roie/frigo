@@ -55,7 +55,7 @@ func (w *Workspace) logLocked(ctx context.Context) (string, error) {
 	if !base.Exists {
 		return "no saved history", nil
 	}
-	output, err := w.privateOutput(ctx, w.git.WithEnv("GIT_ATTR_NOSYSTEM=1"), "log", "--oneline", "--decorate", base.OID)
+	output, err := w.privateOutput(ctx, w.git.WithEnv("GIT_ATTR_NOSYSTEM=1"), "log", "--oneline", "--decorate", base.OID, "--")
 	if err != nil {
 		return "", fmt.Errorf("read frigo log: %w", err)
 	}

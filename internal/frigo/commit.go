@@ -1,6 +1,7 @@
 package frigo
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -63,20 +64,23 @@ func (w *Workspace) commitLocked(ctx context.Context, options CommitOptions) (Co
 	var result CommitResult
 	var commit string
 	if err := w.withTemporaryIndexAt(ctx, base, intentPaths, func(client git.Client) error {
-		if len(paths) > 0 {
-			args := append([]string{"add", "--force", "--all", "--"}, paths...)
+		stagePaths, err := w.commitStagePaths(ctx, client, base, paths, intentPaths)
+		if err != nil {
+			return err
+		}
+		if len(stagePaths) > 0 {
+			args := append([]string{"add", "--force", "--all", "--"}, stagePaths...)
 			if _, err := w.privateOutput(ctx, client, args...); err != nil {
 				return fmt.Errorf("stage frigo files: %w", err)
 			}
 		}
 
-		if err := w.validateIndexUTF8Paths(ctx, client); err != nil {
+		if err := w.validateCommitIndex(ctx, client); err != nil {
 			return err
 		}
 
 		_, diffErr := w.privateOutput(ctx, client, "diff", "--cached", "--quiet", "--exit-code")
 		if diffErr == nil {
-			result = CommitResult{Committed: false}
 			return nil
 		}
 		if code, ok := git.ExitCode(diffErr); !ok || code != 1 {
@@ -109,8 +113,7 @@ func (w *Workspace) commitLocked(ctx context.Context, options CommitOptions) (Co
 		return CommitResult{}, err
 	}
 	if result.Committed {
-		expected := base.OID
-		if _, err := w.privateOutput(ctx, w.git, "update-ref", "HEAD", commit, expected); err != nil {
+		if _, err := w.privateOutput(ctx, w.git, "update-ref", "HEAD", commit, base.OID); err != nil {
 			current, inspectErr := w.resolveHistoryBase(ctx)
 			if inspectErr == nil && current != base {
 				return CommitResult{}, fmt.Errorf("frigo history changed concurrently; retry the commit: %w", err)
@@ -119,6 +122,42 @@ func (w *Workspace) commitLocked(ctx context.Context, options CommitOptions) (Co
 		}
 	}
 	return result, nil
+}
+
+func (w *Workspace) commitStagePaths(ctx context.Context, client git.Client, base historyBase, paths, intentPaths []string) ([]string, error) {
+	if !base.Exists || len(paths) == len(intentPaths) {
+		return intentPaths, nil
+	}
+	present := make(map[string]bool, len(intentPaths))
+	for _, path := range intentPaths {
+		present[path] = true
+	}
+	missing := make(map[string]bool, len(paths)-len(intentPaths))
+	args := []string{"ls-files", "--cached", "-z", "--"}
+	for _, path := range paths {
+		if !present[path] {
+			missing[path] = true
+			args = append(args, path)
+		}
+	}
+	tracked, err := w.privateOutputBytes(ctx, client, args...)
+	if err != nil {
+		return nil, fmt.Errorf("inspect tracked frigo paths: %w", err)
+	}
+	for entry := range bytes.SplitSeq(tracked, []byte{0}) {
+		for path := string(entry); path != ""; {
+			if missing[path] {
+				intentPaths = append(intentPaths, path)
+				delete(missing, path)
+			}
+			i := strings.LastIndexByte(path, '/')
+			if i < 0 {
+				break
+			}
+			path = path[:i]
+		}
+	}
+	return intentPaths, nil
 }
 
 func (w *Workspace) commitPaths(options CommitOptions, owned registry.Registry) ([]string, error) {

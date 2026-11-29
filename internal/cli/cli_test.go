@@ -926,6 +926,47 @@ func TestStatusDiffCommitLogRestoreReleaseAndLs(t *testing.T) {
 	}
 }
 
+func TestMovedLinkedWorktreeStaysExcludedDuringSyncFromMainWorktree(t *testing.T) {
+	root := testrepo.Init(t)
+	testrepo.Write(t, root, "README.md", "main\n")
+	testrepo.CommitAll(t, root, "initial", "README.md")
+	parent := t.TempDir()
+	linked := filepath.Join(parent, "linked")
+	testrepo.Run(t, root, "worktree", "add", "-q", "-b", "moved", linked)
+	testrepo.Write(t, linked, "NOTES.md", "notes\n")
+	if got := invoke(t, linked, "add", "NOTES.md"); got.code != 0 {
+		t.Fatalf("add in linked worktree: %+v", got)
+	}
+
+	moved := filepath.Join(parent, "moved")
+	if err := os.Rename(linked, moved); err != nil {
+		t.Fatal(err)
+	}
+	assertExcluded := func(stage string) {
+		t.Helper()
+		if status := testrepo.Output(t, moved, "status", "--porcelain", "--untracked-files=all"); strings.Contains(status, "NOTES.md") {
+			t.Fatalf("moved worktree exposes frigo-owned file to main Git %s:\n%s", stage, status)
+		}
+	}
+	for _, file := range []string{"BEFORE.md", "AFTER.md"} {
+		if file == "AFTER.md" {
+			testrepo.Run(t, root, "worktree", "repair", moved)
+		}
+		testrepo.Write(t, root, file, "plan\n")
+		if got := invoke(t, root, "add", file); got.code != 0 {
+			t.Fatalf("add %s in main worktree: %+v", file, got)
+		}
+		assertExcluded("after adding " + file)
+	}
+	if got := invoke(t, moved, "doctor", "--repair"); got.code != 0 {
+		t.Fatalf("doctor --repair in moved worktree: %+v", got)
+	}
+	if got := invoke(t, moved, "doctor"); got.code != 0 {
+		t.Fatalf("doctor in moved worktree: %+v", got)
+	}
+	assertExcluded("after doctor repair")
+}
+
 func invoke(t *testing.T, root string, args ...string) result {
 	t.Helper()
 	cwdMu.Lock()

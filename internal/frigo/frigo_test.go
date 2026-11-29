@@ -306,6 +306,23 @@ func TestAddRejectsMainTrackedPaths(t *testing.T) {
 	}
 }
 
+func TestLinkedAddRejectsTrackedPathBeforeInitialization(t *testing.T) {
+	ws, _, root := newLinkedWorkspace(t)
+	ctx := t.Context()
+	before := snapshotManagedTree(t, ws.repo.CommonDir)
+	if _, err := ws.Add(ctx, []string{"README.md"}); err == nil || !strings.Contains(err.Error(), "tracked by the main repository") {
+		t.Fatalf("Add() error = %v", err)
+	}
+	assertManagedTreeUnchanged(t, ws.repo.CommonDir, before)
+	if result, err := ws.Doctor(ctx, DoctorOptions{}); err != nil || len(result.Issues) != 0 {
+		t.Fatalf("Doctor() = %+v, %v; want healthy metadata", result, err)
+	}
+	testrepo.Write(t, root, "notes.md", "local\n")
+	if result, err := ws.Add(ctx, []string{"notes.md"}); err != nil || !slices.Equal(result.Added, []string{"notes.md"}) {
+		t.Fatalf("Add() = %+v, %v; want notes.md adopted", result, err)
+	}
+}
+
 func TestAddTreatsEmptyDirectoryAsIgnored(t *testing.T) {
 	ws, root := newBareWorkspace(t)
 	if err := os.MkdirAll(filepath.Join(root, "notes", "private"), 0o755); err != nil {
@@ -504,6 +521,30 @@ func TestCommitAllIncludesDirectoryChildrenAndDeletions(t *testing.T) {
 
 	assertNoPersistentIndex(t, ws)
 	assertNoTemporaryIndexes(t, ws)
+}
+
+func TestCommitAllSkipsUnsavedMissingRoot(t *testing.T) {
+	ws, root := workspaceWithOwnership(t, "gone", "keep")
+	testrepo.Write(t, root, "keep", "first\n")
+	testrepo.Write(t, root, "gone", "not saved\n")
+	if err := os.Remove(filepath.Join(root, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := ws.Commit(t.Context(), CommitOptions{Message: "save keep", All: true}); err != nil || !result.Committed {
+		t.Fatalf("Commit() = %+v, %v; want saved file", result, err)
+	}
+	if got, err := ws.ShowBlob(t.Context(), "HEAD", "keep"); err != nil || string(got) != "first\n" {
+		t.Fatalf("ShowBlob() = %q, %v; want first", got, err)
+	}
+	if err := os.Remove(filepath.Join(root, "keep")); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := ws.Commit(t.Context(), CommitOptions{Message: "save deletion", All: true}); err != nil || !result.Committed {
+		t.Fatalf("Commit() = %+v, %v; want saved deletion", result, err)
+	}
+	if got, err := ws.ShowNameStatus(t.Context(), "HEAD", nil); err != nil || string(got) != "D\x00keep\x00" {
+		t.Fatalf("ShowNameStatus() = %q, %v; want deletion", got, err)
+	}
 }
 
 func TestCommitRejectsEmptyMessage(t *testing.T) {

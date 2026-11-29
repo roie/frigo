@@ -302,6 +302,44 @@ func TestUTF8DescendantsPreserveUnusualNamesSymlinksAndScope(t *testing.T) {
 	assertNoTemporaryIndexes(t, ws)
 }
 
+func TestAdoptionAndCommitRejectLineBreakDescendants(t *testing.T) {
+	for _, name := range []string{"with\rcarriage-return", "with\nline-feed"} {
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			ws, root := committedWorkspace(t, "saved", "history\n")
+			ctx := t.Context()
+			if _, err := ws.Status(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			path := "notes/" + name
+			testrepo.Write(t, root, path, "bad\n")
+			before := snapshotManagedTree(t, ws.repo.CommonDir)
+			if _, err := ws.Add(ctx, []string{"notes"}); err == nil || !strings.Contains(err.Error(), "invalid path") {
+				t.Fatalf("Add() error = %v; want invalid path", err)
+			}
+			assertManagedTreeUnchanged(t, ws.repo.CommonDir, before)
+			if err := os.Remove(filepath.Join(root, path)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ws.Add(ctx, []string{"notes"}); err != nil {
+				t.Fatal(err)
+			}
+			testrepo.Write(t, root, path, "bad\n")
+			base, err := ws.resolveHistoryBase(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			registry := snapshotManagedPath(t, ws.repo.RegistryPath)
+			for _, options := range []CommitOptions{{Message: "explicit", Paths: []string{"notes"}}, {Message: "all", All: true}} {
+				if result, err := ws.Commit(ctx, options); err == nil || !strings.Contains(err.Error(), "invalid path") || result.Committed {
+					t.Fatalf("Commit(%s) = %+v, %v; want invalid path", options.Message, result, err)
+				}
+				assertHistoryHead(t, ws, base.OID)
+				assertManagedPathUnchanged(t, ws.repo.RegistryPath, registry)
+			}
+		})
+	}
+}
+
 func privateCommitObjects(t *testing.T, ws *Workspace) string {
 	t.Helper()
 	out, err := ws.privateOutput(context.Background(), ws.git, "cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)")

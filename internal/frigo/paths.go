@@ -184,11 +184,11 @@ func (w *Workspace) normalizePath(raw string, requireExist bool) (string, error)
 }
 
 func (w *Workspace) normalizeLexicalPath(raw string) (string, string, error) {
-	if raw == "" || strings.ContainsAny(raw, "\r\n") {
+	if raw == "" {
 		return "", "", fmt.Errorf("invalid path %q", raw)
 	}
-	if !utf8.ValidString(raw) {
-		return "", "", fmt.Errorf("%q is not a valid UTF-8 path", raw)
+	if err := validatePathText(raw); err != nil {
+		return "", "", err
 	}
 	absolute := raw
 	if !filepath.IsAbs(absolute) {
@@ -213,8 +213,8 @@ func (w *Workspace) normalizeLexicalPath(raw string) (string, string, error) {
 		return "", "", fmt.Errorf("the worktree root cannot be managed as one frigo path")
 	}
 	relative = filepath.ToSlash(relative)
-	if !utf8.ValidString(relative) {
-		return "", "", fmt.Errorf("%q is not a valid UTF-8 path", raw)
+	if err := validatePathText(relative); err != nil {
+		return "", "", err
 	}
 	if relative == ".git" || strings.HasPrefix(relative, ".git/") {
 		return "", "", fmt.Errorf("Git metadata cannot be managed by frigo")
@@ -306,17 +306,27 @@ func (w *Workspace) gitMetadataInfos() ([]os.FileInfo, error) {
 	return infos, nil
 }
 
+func validatePathText(path string) error {
+	if strings.ContainsAny(path, "\x00\r\n") {
+		return fmt.Errorf("invalid path %q", path)
+	}
+	if !utf8.ValidString(path) {
+		return fmt.Errorf("%q is not a valid UTF-8 path", path)
+	}
+	return nil
+}
+
 // Validate before adoption can initialize metadata or change ownership. WalkDir
 // does not follow descendant symlinks, whose targets are not being adopted.
-func (w *Workspace) validateUTF8Descendants(paths []string) error {
+func (w *Workspace) validateDescendantPaths(paths []string) error {
 	for _, candidate := range paths {
 		filename := filepath.Join(w.repo.Root, filepath.FromSlash(candidate))
 		if err := filepath.WalkDir(filename, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
-			if !utf8.ValidString(entry.Name()) {
-				return fmt.Errorf("%q is not a valid UTF-8 path", path)
+			if err := validatePathText(entry.Name()); err != nil {
+				return fmt.Errorf("inspect %q: %w", path, err)
 			}
 			return nil
 		}); err != nil {
