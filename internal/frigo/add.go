@@ -34,6 +34,9 @@ func (w *Workspace) addLocked(ctx context.Context, rawPaths []string) (out regis
 	if err := w.validateDescendantPaths(paths); err != nil {
 		return registry.AddResult{}, err
 	}
+	if err := w.rejectMainTracked(ctx, paths); err != nil {
+		return registry.AddResult{}, err
+	}
 	var publicationErr error
 	defer func() { outErr = errors.Join(publicationErr, outErr) }()
 	if err := w.ensureLayout(ctx, true); err != nil {
@@ -41,9 +44,6 @@ func (w *Workspace) addLocked(ctx context.Context, rawPaths []string) (out regis
 			return registry.AddResult{}, err
 		}
 		publicationErr = err
-	}
-	if err := w.rejectMainTracked(ctx, paths); err != nil {
-		return registry.AddResult{}, err
 	}
 
 	owned, created, err := w.loadForAdd(ctx)

@@ -306,6 +306,23 @@ func TestAddRejectsMainTrackedPaths(t *testing.T) {
 	}
 }
 
+func TestLinkedAddRejectsTrackedPathBeforeInitialization(t *testing.T) {
+	ws, _, root := newLinkedWorkspace(t)
+	ctx := t.Context()
+	before := snapshotManagedTree(t, ws.repo.CommonDir)
+	if _, err := ws.Add(ctx, []string{"README.md"}); err == nil || !strings.Contains(err.Error(), "tracked by the main repository") {
+		t.Fatalf("Add() error = %v", err)
+	}
+	assertManagedTreeUnchanged(t, ws.repo.CommonDir, before)
+	if result, err := ws.Doctor(ctx, DoctorOptions{}); err != nil || len(result.Issues) != 0 {
+		t.Fatalf("Doctor() = %+v, %v; want healthy metadata", result, err)
+	}
+	testrepo.Write(t, root, "notes.md", "local\n")
+	if result, err := ws.Add(ctx, []string{"notes.md"}); err != nil || !slices.Equal(result.Added, []string{"notes.md"}) {
+		t.Fatalf("Add() = %+v, %v; want notes.md adopted", result, err)
+	}
+}
+
 func TestAddTreatsEmptyDirectoryAsIgnored(t *testing.T) {
 	ws, root := newBareWorkspace(t)
 	if err := os.MkdirAll(filepath.Join(root, "notes", "private"), 0o755); err != nil {
