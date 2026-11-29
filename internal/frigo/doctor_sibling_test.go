@@ -12,6 +12,31 @@ import (
 	"github.com/roie/frigo/internal/testrepo"
 )
 
+func TestDoctorReportsMissingLinkedStoreFromBothWorktrees(t *testing.T) {
+	linked, mainRoot, linkedRoot := newLinkedWorkspace(t)
+	ctx := t.Context()
+	testrepo.Write(t, linkedRoot, "private.txt", "private\n")
+	if _, err := linked.Add(ctx, []string{"private.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(linked.repo.FrigoDir, filepath.Join(linked.repo.CommonDir, "detached-test-store")); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := repository.Discover(ctx, gitpkg.Client{Path: "git"}, mainRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := NewWorkspace(repo, gitpkg.Client{Path: "git"}, mainRoot)
+	before := snapshotManagedTree(t, repo.CommonDir)
+	t.Run("linked", func(t *testing.T) {
+		assertDoctorIssue(t, diagnoseDoctor(t, linked), "association-store-missing", linked.repo.WorktreeIDPath, false)
+	})
+	t.Run("main", func(t *testing.T) {
+		assertDoctorIssue(t, diagnoseDoctor(t, main), "association-store-missing", linked.repo.WorktreeIDPath, false)
+	})
+	assertManagedTreeUnchanged(t, repo.CommonDir, before)
+}
+
 func TestDoctorRepairsAssociatedSiblingStore(t *testing.T) {
 	for _, invocation := range []string{"main", "uninitialized-main", "sibling"} {
 		for _, damage := range []string{"attributes-public", "attributes-private", "lifecycle-lock-missing"} {

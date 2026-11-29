@@ -146,6 +146,7 @@ func (w *Workspace) diagnoseDoctorLocked(ctx context.Context) doctorState {
 
 	state.stores = w.inspectDoctorStores(&state)
 	state.pointerEvidence = w.inspectDoctorPointerRoots()
+	state.inspectMissingPointerTargets()
 	for _, store := range state.stores {
 		if !store.valid {
 			continue
@@ -174,6 +175,27 @@ func (w *Workspace) diagnoseDoctorLocked(ctx context.Context) doctorState {
 	}
 	w.inspectOtherDoctorStores(ctx, &state)
 	return state
+}
+
+func (state *doctorState) inspectMissingPointerTargets() {
+	known := make(map[string]bool, len(state.stores))
+	for _, store := range state.stores {
+		known[store.id] = true
+	}
+	for id, pointers := range state.pointerEvidence {
+		if known[id] {
+			continue
+		}
+		for _, pointer := range pointers {
+			if pointer.live && pointer.path != state.repo.WorktreeIDPath {
+				state.reportMissingPointerTarget(pointer.path, id)
+			}
+		}
+	}
+}
+
+func (state *doctorState) reportMissingPointerTarget(path, id string) {
+	state.add("association-store-missing", path, fmt.Sprintf("pointer references missing or invalid store %s", id), false)
 }
 
 func (w *Workspace) inspectOtherDoctorStores(ctx context.Context, state *doctorState) {
@@ -462,7 +484,7 @@ func (state *doctorState) selectLinkedDoctorStore() {
 		state.selected = store
 		return
 	}
-	state.add("association-store-missing", pointerPath, fmt.Sprintf("pointer references missing or invalid store %s", id), false)
+	state.reportMissingPointerTarget(pointerPath, id)
 	matches := state.storesForRoot(state.repo.Root)
 	if len(matches) == 1 {
 		if len(state.pointerEvidence[matches[0].id]) != 0 {
