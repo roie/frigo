@@ -31,7 +31,7 @@ func (w *Workspace) addLocked(ctx context.Context, rawPaths []string) (out regis
 	if err != nil {
 		return registry.AddResult{}, err
 	}
-	if err := w.validateUTF8Descendants(paths); err != nil {
+	if err := w.validateDescendantPaths(paths); err != nil {
 		return registry.AddResult{}, err
 	}
 	var publicationErr error

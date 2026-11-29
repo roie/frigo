@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/roie/frigo/internal/git"
 )
@@ -73,8 +72,8 @@ func (w *Workspace) validateCommitIndex(ctx context.Context, client git.Client) 
 		if !ok {
 			return fmt.Errorf("invalid staged frigo entry %q", entry)
 		}
-		if !utf8.Valid(path) {
-			return fmt.Errorf("%q is not a valid UTF-8 path", path)
+		if err := validatePathText(string(path)); err != nil {
+			return err
 		}
 		if bytes.HasPrefix(header, []byte("160000 ")) {
 			return fmt.Errorf("cannot save %q: nested Git repository contents are not stored by frigo", path)
