@@ -379,6 +379,17 @@ checkout or administration is gone, preserve the reported store, inspect its
 location before considering manual cleanup. Doctor never adopts or deletes an
 orphan store.
 
+If Doctor says Git still records a missing checkout, make sure that the
+checkout is permanently deleted before you unlock it. From a surviving checkout
+of the same repository:
+
+1. Run `git worktree unlock <path>` with the missing checkout path from the issue message.
+2. Run `git worktree prune --dry-run` to see what Git will remove. Pruning affects the whole repository.
+3. If the preview lists only entries you intend to remove, run `git worktree prune`.
+4. Run `frigo doctor --repair` to resync exclusions.
+
+The `orphan-store` issue remains until you handle the store manually.
+
 ### Recover a stale common operation lock
 
 An `operation-lock-unavailable` issue reports the exact lock path, normally
