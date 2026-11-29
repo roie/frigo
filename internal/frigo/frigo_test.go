@@ -506,6 +506,30 @@ func TestCommitAllIncludesDirectoryChildrenAndDeletions(t *testing.T) {
 	assertNoTemporaryIndexes(t, ws)
 }
 
+func TestCommitAllSkipsUnsavedMissingRoot(t *testing.T) {
+	ws, root := workspaceWithOwnership(t, "gone", "keep")
+	testrepo.Write(t, root, "keep", "first\n")
+	testrepo.Write(t, root, "gone", "not saved\n")
+	if err := os.Remove(filepath.Join(root, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := ws.Commit(t.Context(), CommitOptions{Message: "save keep", All: true}); err != nil || !result.Committed {
+		t.Fatalf("Commit() = %+v, %v; want saved file", result, err)
+	}
+	if got, err := ws.ShowBlob(t.Context(), "HEAD", "keep"); err != nil || string(got) != "first\n" {
+		t.Fatalf("ShowBlob() = %q, %v; want first", got, err)
+	}
+	if err := os.Remove(filepath.Join(root, "keep")); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := ws.Commit(t.Context(), CommitOptions{Message: "save deletion", All: true}); err != nil || !result.Committed {
+		t.Fatalf("Commit() = %+v, %v; want saved deletion", result, err)
+	}
+	if got, err := ws.ShowNameStatus(t.Context(), "HEAD", nil); err != nil || string(got) != "D\x00keep\x00" {
+		t.Fatalf("ShowNameStatus() = %q, %v; want deletion", got, err)
+	}
+}
+
 func TestCommitRejectsEmptyMessage(t *testing.T) {
 	ws, _ := newWorkspace(t)
 
