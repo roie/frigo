@@ -59,7 +59,7 @@ func (w *Workspace) ensureLayout(ctx context.Context, allowCreate bool) error {
 		return nil
 	}
 	if !allowCreate {
-		return fmt.Errorf("frigo metadata is not initialized for this linked worktree; use frigo add first")
+		return fmt.Errorf("%w for this linked worktree; use frigo add first", errNotInitialized)
 	}
 	return w.initializeLinkedStore(ctx)
 }

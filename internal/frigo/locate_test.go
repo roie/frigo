@@ -1,0 +1,114 @@
+package frigo
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/roie/frigo/internal/testrepo"
+)
+
+func TestLocateContractReads(t *testing.T) {
+	ws, root := workspaceWithOwnership(t, "docs")
+	ctx := context.Background()
+	testrepo.Write(t, root, "docs/a.md", "first\n")
+	testrepo.Write(t, root, "docs/b.bin", "\x00\xff\n")
+	saveForTest(t, ws, "first")
+	testrepo.Write(t, root, "docs/a.md", "second\n")
+	saveForTest(t, ws, "second")
+
+	history, initialized, err := ws.Locate(ctx)
+	if err != nil || !initialized {
+		t.Fatalf("Locate() = %q, %v, %v", history, initialized, err)
+	}
+	wantLog, err := ws.LogPorcelain(ctx, LogOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantChanges, err := ws.ShowNameStatus(ctx, "HEAD", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBlobs := map[string][]byte{}
+	for _, path := range []string{"docs/a.md", "docs/b.bin"} {
+		if wantBlobs[path], err = ws.ShowBlob(ctx, "HEAD", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := snapshotManagedTree(t, history)
+
+	other := testrepo.Init(t)
+	testrepo.Write(t, other, "other.md", "other\n")
+	testrepo.CommitAll(t, other, "other", "other.md")
+	otherGit := filepath.Join(other, ".git")
+	hostile := append(os.Environ(),
+		"GIT_DIR="+otherGit,
+		"GIT_COMMON_DIR="+otherGit,
+		"GIT_INDEX_FILE="+filepath.Join(otherGit, "index"),
+		"GIT_OBJECT_DIRECTORY="+filepath.Join(otherGit, "objects"),
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(otherGit, "objects"),
+		"GIT_NAMESPACE=hostile",
+	)
+	scrubbed := []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_ATTR_NOSYSTEM=1"}
+	local := strings.Fields(gitRead(t, root, nil, "rev-parse", "--local-env-vars"))
+	for _, entry := range hostile {
+		name, _, _ := strings.Cut(entry, "=")
+		if name != "GIT_NAMESPACE" && !slices.Contains(local, name) {
+			scrubbed = append(scrubbed, entry)
+		}
+	}
+
+	read := func(args ...string) string {
+		return gitRead(t, root, scrubbed, append([]string{"--git-dir=" + history}, args...)...)
+	}
+	head := strings.TrimSuffix(read("rev-parse", "--verify", "HEAD^{commit}"), "\n")
+	unscrubbed := exec.Command("git", "--git-dir="+history, "cat-file", "-e", head)
+	unscrubbed.Env = hostile
+	if unscrubbed.Run() == nil {
+		t.Fatal("hostile environment did not redirect the unscrubbed read")
+	}
+
+	if got := read("log", "-z", "--no-decorate", "--no-show-signature", "--format="+commitRecordFormat, head); got != string(wantLog) {
+		t.Fatalf("log = %q, want frigo log %q", got, wantLog)
+	}
+	if !bytes.HasPrefix(wantLog, []byte(head+"\x00")) {
+		t.Fatalf("pinned HEAD %s does not start frigo log %q", head, wantLog)
+	}
+	if got := read("rev-list", "--count", head); got != "2\n" {
+		t.Fatalf("rev-list --count = %q", got)
+	}
+	if got := read("diff-tree", "-r", "-z", "--no-commit-id", "--name-status", "--no-renames", "--no-ext-diff", "--no-textconv", head, "--"); got != string(wantChanges) {
+		t.Fatalf("diff-tree = %q, want frigo show %q", got, wantChanges)
+	}
+	for path, wantBlob := range wantBlobs {
+		if got := read("cat-file", "blob", head+":"+path); got != string(wantBlob) {
+			t.Fatalf("cat-file %s = %q, want %q", path, got, wantBlob)
+		}
+	}
+	if got := read("ls-tree", "-r", "-z", "--name-only", head, "--"); got != "docs/a.md\x00docs/b.bin\x00" {
+		t.Fatalf("ls-tree = %q", got)
+	}
+	if got := read("show", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--no-color", "--format=%H", head, "--"); !strings.HasPrefix(got, head+"\n") || !strings.Contains(got, "+second\n") {
+		t.Fatalf("show = %q", got)
+	}
+	assertManagedTreeUnchanged(t, history, before)
+}
+
+func gitRead(t *testing.T, dir string, env []string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %q: %v\n%s", args, err, stderr.Bytes())
+	}
+	return string(output)
+}

@@ -236,6 +236,7 @@ test("CI and release share scriptable output tests on Git 2.23", () => {
 		"TestLogPorcelainEmitsFixedCommitRecords",
 		"TestShowNameStatusReturnsSortedHistoricalChanges",
 		"TestShowBlobPreservesExactHistoricalBytes",
+		"TestLocateContractReads",
 	]) {
 		assert.match(
 			compatibilityStep,

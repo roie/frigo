@@ -67,7 +67,7 @@ func (w *Workspace) loadRegistryFile() (registry.Registry, error) {
 		return registry.Registry{}, fmt.Errorf("frigo metadata is incomplete: registry and history must exist together")
 	}
 	if !registryExists {
-		return registry.Registry{}, fmt.Errorf("frigo metadata is not initialized; use frigo add first")
+		return registry.Registry{}, fmt.Errorf("%w; use frigo add first", errNotInitialized)
 	}
 
 	owned, err := registry.Load(w.repo.RegistryPath)
@@ -78,6 +78,16 @@ func (w *Workspace) loadRegistryFile() (registry.Registry, error) {
 }
 
 func (w *Workspace) validateHistory(ctx context.Context) error {
+	if err := w.inspectHistory(ctx); err != nil {
+		return err
+	}
+	if err := w.ensurePrivateAttributes(); err != nil {
+		return fmt.Errorf("ensure frigo private attributes: %w", err)
+	}
+	return nil
+}
+
+func (w *Workspace) inspectHistory(ctx context.Context) error {
 	bare, err := w.git.Output(ctx, "", "--git-dir="+w.repo.HistoryDir, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return fmt.Errorf("frigo history is not a valid bare Git repository: %w", err)
@@ -87,9 +97,6 @@ func (w *Workspace) validateHistory(ctx context.Context) error {
 	}
 	if err := requireManagedFileContents(w.repo.AttributesPath, nil); err != nil {
 		return fmt.Errorf("validate frigo attributes: %w", err)
-	}
-	if err := w.ensurePrivateAttributes(); err != nil {
-		return fmt.Errorf("ensure frigo private attributes: %w", err)
 	}
 	return nil
 }

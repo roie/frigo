@@ -55,6 +55,8 @@ func parseArgs(args []string) (parsedCommand, *usageError) {
 		return parseLogArgs(args[1:])
 	case "show":
 		return parseShowArgs(args[1:])
+	case "locate":
+		return parseLocateArgs(args[1:])
 	case "doctor":
 		return parseDoctorArgs(args[1:])
 	case "commit":
@@ -291,6 +293,27 @@ func flagWasSet(set *flag.FlagSet, name string) bool {
 
 func intPointerCopy(value int) *int {
 	return &value
+}
+
+func parseLocateArgs(args []string) (parsedCommand, *usageError) {
+	set := newFlagSet("locate")
+	var porcelain string
+	var zero bool
+	set.StringVar(&porcelain, "porcelain", "", "")
+	set.BoolVar(&zero, "z", false, "")
+	if err := set.Parse(args); err != nil {
+		return parsedCommand{}, usageFor("locate", err.Error())
+	}
+	if len(set.Args()) != 0 {
+		return parsedCommand{}, usageFor("locate", "locate does not accept arguments")
+	}
+	if !flagWasSet(set, "porcelain") && !zero {
+		return parsedCommand{name: "locate"}, nil
+	}
+	if porcelain != "v1" || !zero {
+		return parsedCommand{}, usageFor("locate", "locate supports only --porcelain=v1 -z")
+	}
+	return parsedCommand{name: "locate", output: outputPorcelainV1}, nil
 }
 
 func parseDoctorArgs(args []string) (parsedCommand, *usageError) {

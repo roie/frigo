@@ -179,6 +179,7 @@ frigo commit -am <message>
 frigo log
 frigo show [<revision>] [-- <path>...]
 frigo restore [--] <path>...
+frigo locate
 frigo doctor
 frigo doctor --repair
 frigo help
@@ -197,6 +198,7 @@ frigo log --porcelain=v1 -z [--max-count=<n>] [--skip=<n>] [<revision>]
 frigo show --name-status -z <revision> [-- <path>...]
 frigo show --patch <revision> [-- <path>...]
 frigo show <revision>:<path>
+frigo locate --porcelain=v1 -z
 ```
 
 Running `frigo` without arguments prints concise usage. Use `frigo help` or `frigo --help` for detailed help.
@@ -211,6 +213,7 @@ The explicit forms above provide stable byte-oriented output. Human command outp
 - `log --porcelain=v1 -z` emits ten NUL-terminated fields per commit, in this order: full object ID, space-separated parents, subject, body, author name, author email, author time, committer name, committer email, and committer time.
 - `show --name-status -z` emits pairs of one-byte status and path fields, with each field followed by NUL.
 - `show <revision>:<path>` emits the exact stored blob bytes, including empty, binary, and non-newline-terminated content.
+- `locate --porcelain=v1 -z` emits the absolute path of the current worktree's history repository followed by NUL, or zero bytes when Frigo is not initialized. Programs may read that repository with Git only under the [read-only integration contract](https://github.com/roie/frigo/blob/main/docs/integration.md).
 
 Machine-output paths are valid UTF-8, slash-separated, relative to the Git worktree root, and sorted by unsigned UTF-8 bytes where the format defines sorting. NUL is a delimiter, so shell command substitution is not suitable for these forms.
 
