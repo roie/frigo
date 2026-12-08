@@ -101,6 +101,52 @@ func TestLocateContractReads(t *testing.T) {
 	assertManagedTreeUnchanged(t, history, before)
 }
 
+func TestLocateInitializesSHA1UnderSHA256Default(t *testing.T) {
+	ws, _, root := newLinkedWorkspace(t)
+	t.Setenv("GIT_DEFAULT_HASH", "sha256")
+	testrepo.Write(t, root, "private.txt", "private\n")
+	if _, err := ws.Add(t.Context(), []string{"private.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	history, initialized, err := ws.Locate(t.Context())
+	if err != nil || !initialized {
+		t.Fatalf("Locate() = %q, %v, %v", history, initialized, err)
+	}
+	got := gitRead(t, root, nil, "--git-dir="+history, "hash-object", "-t", "blob", "--stdin")
+	if len(strings.TrimSpace(got)) != 40 {
+		t.Fatalf("history blob ID = %q, want a SHA-1 ID", got)
+	}
+}
+
+func TestLocateRejectsHistoryWithRepositoryExtensions(t *testing.T) {
+	for _, tt := range []struct{ name, option, extension string }{
+		{"sha256", "--object-format=sha256", "sha256"},
+		{"reftable", "--ref-format=reftable", "reftable"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ws, _ := workspaceWithOwnership(t, "docs")
+			root := filepath.Dir(ws.repo.HistoryDir)
+			history := filepath.Join(root, tt.name+".git")
+			cmd := exec.Command("git", "init", "--bare", tt.option, history)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				if strings.Contains(string(out), "unknown option") {
+					t.Skipf("Git does not support %s", tt.option)
+				}
+				t.Fatalf("initialize %s history: %v: %s", tt.name, err, out)
+			}
+			if err := os.Rename(ws.repo.HistoryDir, filepath.Join(root, "original.git")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(history, ws.repo.HistoryDir); err != nil {
+				t.Fatal(err)
+			}
+			if path, initialized, err := ws.Locate(t.Context()); path != "" || initialized || err == nil || !strings.Contains(err.Error(), tt.extension) {
+				t.Fatalf("Locate() = %q, %v, %v; want incompatible-format error", path, initialized, err)
+			}
+		})
+	}
+}
+
 func assertUnbornHistory(t *testing.T, ws *Workspace) {
 	t.Helper()
 	history, initialized, err := ws.Locate(context.Background())

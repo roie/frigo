@@ -3,6 +3,9 @@ package frigo
 import (
 	"context"
 	"errors"
+	"fmt"
+
+	"github.com/roie/frigo/internal/git"
 )
 
 var errNotInitialized = errors.New("frigo metadata is not initialized")
@@ -20,6 +23,14 @@ func (w *Workspace) Locate(ctx context.Context) (string, bool, error) {
 		}
 		if err := w.inspectHistory(ctx); err != nil {
 			return err
+		}
+		extensions, err := w.privateOutput(ctx, w.git, "config", "--local", "--get-regexp", `^extensions\.`)
+		if err != nil {
+			if code, ok := git.ExitCode(err); !ok || code != 1 {
+				return fmt.Errorf("read frigo history repository extensions: %w", err)
+			}
+		} else {
+			return fmt.Errorf("frigo locate v1 requires history that Git 2.23 can read; found repository extensions %q", extensions)
 		}
 		path = w.repo.HistoryDir
 		return nil

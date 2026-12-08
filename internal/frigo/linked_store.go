@@ -226,7 +226,7 @@ func (w *Workspace) initializeHistory(ctx context.Context) (outErr error) {
 	if err := rejectSymlinksUnder(w.repo.HistoryDir); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("inspect partial frigo history: %w", err)
 	}
-	if _, err := w.git.WithEnv("GIT_TEMPLATE_DIR=").Output(ctx, "", "init", "--bare", "--quiet", w.repo.HistoryDir); err != nil {
+	if _, err := w.git.WithEnv("GIT_TEMPLATE_DIR=", "GIT_DEFAULT_HASH=sha1").Output(ctx, "", "init", "--bare", "--quiet", w.repo.HistoryDir); err != nil {
 		return fmt.Errorf("initialize frigo history: %w", err)
 	}
 	if err := w.linkedStoreBoundary("linked-store-history"); err != nil {
