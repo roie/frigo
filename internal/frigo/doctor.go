@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -152,8 +153,15 @@ func (w *Workspace) diagnoseDoctorLocked(ctx context.Context) doctorState {
 			continue
 		}
 		evidence := state.pointerEvidence[store.id]
-		if len(evidence) != 1 || !evidence[0].live || evidence[0].checkoutRoot != store.manifest.WorktreePath {
-			state.add("orphan-store", store.path, "stable store has no unique exact live checkout, admin, pointer, and manifest association", false)
+		checkoutRoot := store.manifest.WorktreePath
+		if len(evidence) != 1 || !evidence[0].live || evidence[0].checkoutRoot != checkoutRoot {
+			message := "stable store has no unique exact live checkout, admin, pointer, and manifest association"
+			if slices.ContainsFunc(evidence, func(e doctorPointerEvidence) bool { return e.checkoutRoot == checkoutRoot }) {
+				if _, err := os.Lstat(checkoutRoot); errors.Is(err, os.ErrNotExist) {
+					message = fmt.Sprintf("linked worktree checkout %s is missing; Git still records it", checkoutRoot)
+				}
+			}
+			state.add("orphan-store", store.path, message, false)
 		}
 	}
 
@@ -335,7 +343,7 @@ func (w *Workspace) inspectUnsupportedLinkedState(state *doctorState) {
 		if statErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			continue
 		}
-		if _, ok := activeDoctorCheckout(adminPath); !ok {
+		if _, live := inspectDoctorCheckout(adminPath); !live {
 			continue
 		}
 		legacy := filepath.Join(adminPath, "frigo")
@@ -365,17 +373,13 @@ func (w *Workspace) inspectDoctorPointerRoots() map[string][]doctorPointerEviden
 		if !ok {
 			continue
 		}
-		evidence := doctorPointerEvidence{path: pointerPath}
-		if checkoutRoot, ok := activeDoctorCheckout(adminPath); ok {
-			evidence.checkoutRoot = checkoutRoot
-			evidence.live = true
-		}
-		evidenceByID[id] = append(evidenceByID[id], evidence)
+		checkoutRoot, live := inspectDoctorCheckout(adminPath)
+		evidenceByID[id] = append(evidenceByID[id], doctorPointerEvidence{path: pointerPath, checkoutRoot: checkoutRoot, live: live})
 	}
 	return evidenceByID
 }
 
-func activeDoctorCheckout(adminPath string) (string, bool) {
+func inspectDoctorCheckout(adminPath string) (checkoutRoot string, live bool) {
 	checkoutGitFile, ok := readDoctorRelationshipPath(filepath.Join(adminPath, "gitdir"), "")
 	if !ok {
 		return "", false
@@ -384,12 +388,9 @@ func activeDoctorCheckout(adminPath string) (string, bool) {
 	if filepath.Base(checkoutGitFile) != ".git" {
 		return "", false
 	}
-	checkoutRoot := filepath.Clean(filepath.Dir(checkoutGitFile))
+	checkoutRoot = filepath.Dir(checkoutGitFile)
 	adminFromCheckout, ok := readDoctorRelationshipPath(checkoutGitFile, "gitdir: ")
-	if !ok || resolveDoctorRelationshipPath(checkoutRoot, adminFromCheckout) != filepath.Clean(adminPath) {
-		return "", false
-	}
-	return checkoutRoot, true
+	return checkoutRoot, ok && resolveDoctorRelationshipPath(checkoutRoot, adminFromCheckout) == filepath.Clean(adminPath)
 }
 
 func readDoctorRelationshipPath(filename, prefix string) (string, bool) {

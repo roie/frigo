@@ -15,7 +15,7 @@ import (
 	"github.com/roie/frigo/internal/testrepo"
 )
 
-const wantUsage = "Usage: frigo <command> [options]\nCommands: add, release, status, list, diff, commit, log, show, restore, doctor, help\nRun 'frigo help' for detailed help.\n"
+const wantUsage = "Usage: frigo <command> [options]\nCommands: add, release, status, list, diff, commit, log, show, restore, locate, doctor, help\nRun 'frigo help' for detailed help.\n"
 
 const wantHelp = `frigo keeps local project files without adding them to your main Git history.
 
@@ -38,6 +38,7 @@ Usage:
   frigo show --patch <revision> [-- <path>...]
   frigo show <revision>:<path>
   frigo restore [--] <path>...
+  frigo locate [--porcelain=v1 -z]
   frigo doctor [--repair]
 
 Commands:
@@ -50,6 +51,7 @@ Commands:
   log      Show frigo commit history.
   show     Show one frigo commit and its patch.
   restore  Restore saved owned paths from frigo HEAD.
+  locate   Print the frigo history repository path for read-only Git access.
   doctor   Diagnose metadata, or apply bounded repairs with --repair.
 
 Notes:

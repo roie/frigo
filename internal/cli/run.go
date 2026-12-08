@@ -239,6 +239,22 @@ func runAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr i
 		for _, path := range paths {
 			fmt.Fprintf(stdout, "restored %s\n", path)
 		}
+	case "locate":
+		path, initialized, err := workspace.Locate(ctx)
+		if err != nil {
+			return printError(stderr, err)
+		}
+		if parsed.output == outputPorcelainV1 {
+			if !initialized {
+				return 0
+			}
+			return writeMachineOutput(stdout, stderr, append([]byte(path), 0))
+		}
+		if !initialized {
+			fmt.Fprintln(stdout, "not initialized")
+		} else {
+			fmt.Fprintln(stdout, path)
+		}
 	case "doctor":
 		result, err := workspace.DoctorWithPlan(ctx, frigo.DoctorOptions{Repair: parsed.repair}, func(actions []frigo.DoctorAction) error {
 			for _, action := range actions {
