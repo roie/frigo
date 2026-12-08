@@ -408,24 +408,20 @@ async function decompressAndVerify(compressedPath, temporaryBinaryPath, entry) {
 	}
 }
 
-async function releaseOwnedLock(lockPath, owner) {
+async function tryReleaseOwnedLock(lockPath, owner) {
 	try {
 		if ((await fsp.readFile(lockPath, "utf8")) === owner) {
 			await fsp.rm(lockPath, { force: true });
 		}
-	} catch {
-		// Lock cleanup is best-effort and must not mask launcher results.
-	}
+	} catch {}
 }
 
-function releaseOwnedLockSync(lockPath, owner) {
+function tryReleaseOwnedLockSync(lockPath, owner) {
 	try {
 		if (fs.readFileSync(lockPath, "utf8") === owner) {
 			fs.rmSync(lockPath, { force: true });
 		}
-	} catch {
-		// Lock cleanup is best-effort and must not mask the signal.
-	}
+	} catch {}
 }
 
 const LOCK_RELEASE_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -442,21 +438,19 @@ async function acquireLock(lockPath, options = {}) {
 			await handle.writeFile(owner);
 			await handle.close();
 			handle = undefined;
-			// An interrupted first-run download must not leave a lock that blocks
-			// every later launch; release it, then let the signal end the process.
-			const onSignal = (signal) => {
-				releaseOwnedLockSync(lockPath, owner);
+			const onLockSignal = (signal) => {
+				tryReleaseOwnedLockSync(lockPath, owner);
 				process.kill(process.pid, signal);
 			};
-			for (const signal of LOCK_RELEASE_SIGNALS) process.once(signal, onSignal);
+			for (const signal of LOCK_RELEASE_SIGNALS) process.once(signal, onLockSignal);
 			return () => {
-				for (const signal of LOCK_RELEASE_SIGNALS) process.off(signal, onSignal);
-				return releaseOwnedLock(lockPath, owner);
+				for (const signal of LOCK_RELEASE_SIGNALS) process.off(signal, onLockSignal);
+				return tryReleaseOwnedLock(lockPath, owner);
 			};
 		} catch (error) {
 			if (handle) {
 				await handle.close().catch(() => {});
-				await releaseOwnedLock(lockPath, owner);
+				await tryReleaseOwnedLock(lockPath, owner);
 			}
 			if (error.code !== "EEXIST") throw error;
 		}

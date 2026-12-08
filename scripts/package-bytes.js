@@ -1,4 +1,3 @@
-// Runs against an installed npm launcher and local release assets, never a registry release.
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -16,8 +15,7 @@ function execute(command, args, expectedStatus = 0) {
 }
 
 function runFrigo(args, expectedStatus = 0) {
-	// Execute the installed JS entrypoint directly: Windows .cmd shims cannot
-	// be spawned without a shell, and no shell should handle machine bytes.
+	// Windows .cmd shims require a shell: https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
 	const result = execute(process.execPath, [launcher, ...args], expectedStatus);
 	if (expectedStatus === 0) {
 		assert.deepEqual(result.stderr, Buffer.alloc(0));
