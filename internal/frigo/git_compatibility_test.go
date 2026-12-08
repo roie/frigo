@@ -18,7 +18,13 @@ func TestGit3Defaults(t *testing.T) {
 			t.Fatalf("git init -h: %v\n%s", err, help)
 		}
 	}
-	if !strings.Contains(string(help), "--ref-format") {
+	var refFormatEnv, showRefFormat string
+	switch {
+	case strings.Contains(string(help), "--ref-storage-format"):
+		refFormatEnv, showRefFormat = "GIT_DEFAULT_REF_STORAGE_FORMAT", "--show-ref-storage-format"
+	case strings.Contains(string(help), "--ref-format"):
+		refFormatEnv, showRefFormat = "GIT_DEFAULT_REF_FORMAT", "--show-ref-format"
+	default:
 		t.Skip("Git does not support reftable")
 	}
 
@@ -29,7 +35,7 @@ func TestGit3Defaults(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_DEFAULT_HASH", "sha256")
-	t.Setenv("GIT_DEFAULT_REF_FORMAT", "reftable")
+	t.Setenv(refFormatEnv, "reftable")
 
 	for _, name := range []string{"main", "linked", "existing files history"} {
 		t.Run(name, func(t *testing.T) {
@@ -40,7 +46,7 @@ func TestGit3Defaults(t *testing.T) {
 			} else {
 				ws, root = newBareWorkspace(t)
 			}
-			if got := testrepo.Output(t, root, "rev-parse", "--show-object-format", "--show-ref-format"); got != "sha256\nreftable" {
+			if got := testrepo.Output(t, root, "rev-parse", "--show-object-format", showRefFormat); got != "sha256\nreftable" {
 				t.Fatalf("project formats = %q, want SHA-256 and reftable", got)
 			}
 
@@ -48,7 +54,7 @@ func TestGit3Defaults(t *testing.T) {
 			const path = "private.txt"
 			legacy := name == "existing files history"
 			if legacy {
-				t.Setenv("GIT_DEFAULT_REF_FORMAT", "files")
+				t.Setenv(refFormatEnv, "files")
 			}
 			testrepo.Write(t, root, path, "first\n")
 			if _, err := ws.Add(ctx, []string{path}); err != nil {
@@ -59,7 +65,7 @@ func TestGit3Defaults(t *testing.T) {
 				t.Fatalf("first commit = %+v, %v", first, err)
 			}
 			if legacy {
-				t.Setenv("GIT_DEFAULT_REF_FORMAT", "reftable")
+				t.Setenv(refFormatEnv, "reftable")
 			}
 
 			testrepo.Write(t, root, path, "second\n")
@@ -82,7 +88,7 @@ func TestGit3Defaults(t *testing.T) {
 			if got := testrepo.Output(t, root, gitDir, "rev-parse", "--show-object-format"); got != "sha1" {
 				t.Fatalf("history object format = %q, want SHA-1", got)
 			}
-			if got := testrepo.Output(t, root, gitDir, "rev-parse", "--show-ref-format"); got != "files" {
+			if got := testrepo.Output(t, root, gitDir, "rev-parse", showRefFormat); got != "files" {
 				t.Fatalf("history ref format = %q, want files", got)
 			}
 			if got := testrepo.Output(t, root, gitDir, "log", "--format=%s"); got != "second\nfirst" {
