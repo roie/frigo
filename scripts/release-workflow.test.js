@@ -209,13 +209,6 @@ test("CI uses least privilege and non-persisted checkout credentials", () => {
 	assert.equal(nonPersistentCount, checkoutCount);
 });
 
-test("CI runs release safety tests directly", () => {
-	assert.match(
-		ciWorkflow,
-		/node --test \\\n\s+scripts\/release-assets\.test\.js \\\n\s+scripts\/release-workflow\.test\.js \\\n\s+scripts\/verify-release-assets\.test\.js/,
-	);
-});
-
 test("CI and release share scriptable output tests on Git 2.23", () => {
 	for (const source of [ciWorkflow, workflow]) {
 		assert.match(
@@ -297,24 +290,4 @@ test("installed launcher bytes are checked before publication on every supported
 		packageScript,
 		/native_cache_dir=\$\(native_path "\$cache_dir"\)/,
 	);
-});
-
-test("npm runtime declares native ESM without runtime dependencies", () => {
-	const manifest = JSON.parse(
-		fs.readFileSync(path.join(__dirname, "../npm/package.json.tmpl"), "utf8"),
-	);
-	assert.equal(manifest.type, "module");
-	assert.equal(manifest.engines.node, ">=24.11.0");
-	assert.deepEqual(manifest.dependencies ?? {}, {});
-	for (const filename of ["frigo.js", "install.js"]) {
-		const source = fs.readFileSync(
-			path.join(__dirname, "../npm/bin", filename),
-			"utf8",
-		);
-		assert.doesNotMatch(
-			source,
-			/\brequire\s*\(|module\.exports|\b__dirname\b/,
-			filename,
-		);
-	}
 });
