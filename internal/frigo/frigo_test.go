@@ -1904,7 +1904,10 @@ func initWorkspaceMetadata(t *testing.T, repo repository.Repository) error {
 		return err
 	}
 	testrepo.Write(t, repo.Root, filepath.Join(".git", "frigo", "attributes"), "")
-	testrepo.Run(t, repo.Root, "init", "--bare", "--quiet", repo.HistoryDir)
+	client := gitpkg.Client{Path: "git"}.WithEnv("GIT_DEFAULT_HASH=sha1", "GIT_DEFAULT_REF_FORMAT=files")
+	if _, err := client.Output(t.Context(), repo.Root, "init", "--bare", "--quiet", repo.HistoryDir); err != nil {
+		return err
+	}
 	if err := registry.Save(repo.RegistryPath, registry.New()); err != nil {
 		return fmt.Errorf("save test registry: %w", err)
 	}
