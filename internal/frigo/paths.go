@@ -323,8 +323,6 @@ func validatePathText(path string) error {
 	return nil
 }
 
-// Validate before adoption can initialize metadata or change ownership. WalkDir
-// does not follow descendant symlinks, whose targets are not being adopted.
 func (w *Workspace) validateDescendantPaths(paths []string) error {
 	for _, candidate := range paths {
 		filename := filepath.Join(w.repo.Root, filepath.FromSlash(candidate))

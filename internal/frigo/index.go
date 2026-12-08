@@ -109,8 +109,6 @@ func (w *Workspace) historicalComparisonOID(ctx context.Context, commitOID strin
 	return w.comparisonOID(ctx, historyBase{})
 }
 
-// statusAtOID preserves Git's porcelain formatting while replacing the private
-// repository's symbolic HEAD with a temporary detached HEAD at oid.
 func (w *Workspace) statusAtOID(ctx context.Context, client git.Client, oid string, args ...string) (string, error) {
 	var output string
 	err := w.withPinnedStatus(oid, func(commandArgs []string) error {

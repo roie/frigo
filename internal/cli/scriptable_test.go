@@ -62,8 +62,6 @@ func TestMachineSpecialPathsAndLinkedWorktree(t *testing.T) {
 				assertMachineBytes(t, root, []byte("A\x00"+path+"\x00"), "show", "--name-status", "-z", "HEAD", "--", path)
 			}
 			if linked {
-				// Initializing the linked store must not initialize or expose it
-				// through the main worktree's independent Frigo commands.
 				for _, args := range [][]string{{"list", "-z"}, {"log", "--porcelain=v1", "-z"}} {
 					got := invoke(t, mainRoot, args...)
 					if got.code != 1 || got.stdout != "" || !strings.Contains(got.stderr, "not initialized") {

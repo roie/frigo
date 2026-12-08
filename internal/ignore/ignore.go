@@ -435,7 +435,6 @@ func rewrite(existing []byte, paths []string) ([]byte, error) {
 		out = append(out, block...)
 		return out, nil
 	}
-	// Prepend the block to preserve a user file with no trailing newline.
 	out = append(out, block...)
 	out = append(out, existing...)
 	return out, nil

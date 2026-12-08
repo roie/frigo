@@ -128,7 +128,6 @@ func TestStatusPorcelainAndDiffPatchDisableFSMonitor(t *testing.T) {
 	testrepo.Run(t, root, "config", "--file", config, "core.fsmonitor", hook)
 	// Git 2.23 predates GIT_CONFIG_GLOBAL, so also supply a private HOME.
 	client := ws.git.WithEnv("GIT_CONFIG_GLOBAL="+config, "HOME="+filepath.Dir(config), "FRIGO_MARKER_FILE="+marker)
-	// First prove this executable really is invoked as a Git fsmonitor hook.
 	control := client.WithEnv("GIT_INDEX_FILE=" + filepath.Join(t.TempDir(), "control-index"))
 	args := []string{"--git-dir=" + ws.repo.HistoryDir, "--work-tree=" + root}
 	if _, err := control.Output(ctx, root, append(args, "read-tree", "HEAD")...); err != nil {

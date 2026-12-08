@@ -8,8 +8,7 @@ import (
 	"github.com/roie/frigo/internal/git"
 )
 
-// resolveCommit resolves one safe commit-ish to one full OID in Frigo history.
-// The caller holds the operation lock through the subsequent read.
+// Hold the operation lock through both revision resolution and the subsequent read.
 func (w *Workspace) resolveCommit(ctx context.Context, revision string) (string, error) {
 	if revision == "" || strings.ContainsAny(revision, "\r\n") || revision[0] == '-' {
 		return "", fmt.Errorf("invalid frigo revision %q", revision)

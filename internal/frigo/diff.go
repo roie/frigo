@@ -73,8 +73,8 @@ func (w *Workspace) machinePatchArgs() []string {
 		"-c", "diff.compactionHeuristic=false",
 		"-c", "diff.relative=false",
 		"diff",
-		// Metadata validation guarantees the public attributes file is empty.
-		// An explicit empty order file cancels the user's diff.orderFile.
+		// Use the validated empty attributes file to override diff.orderFile.
+		// https://git-scm.com/docs/diff-options
 		"-O", w.repo.AttributesPath,
 		"--full-index",
 		"--ignore-submodules=none",
