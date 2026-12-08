@@ -233,7 +233,7 @@ frigo doctor --repair
 
 `frigo doctor --repair` records the new location only when Git's worktree administration and Frigo's pointer agree on it. Until Frigo records the new location, ordinary Frigo commands in the moved worktree fail.
 
-Exclusion updates keep a linked worktree's managed paths excluded while Git still records the worktree, even when its recorded directory is missing. If that worktree's Frigo pointer is also missing, exclusion updates fail instead of dropping its paths.
+Frigo keeps a linked worktree's paths excluded while Git still records the worktree, even if its directory is missing. If the worktree's Frigo pointer is missing, Frigo refuses to update exclusions instead of dropping its paths. Frigo also refuses when any linked worktree has no pointer and an unclaimed store still has managed paths. A worktree that never used Frigo can trigger this if another worktree left an orphan store. See [Recover an orphan store](#recover-an-orphan-store).
 
 ## Doctor and repair
 
@@ -275,13 +275,15 @@ An `orphan-store` issue means a stable linked-worktree store has no unique,
 exact live checkout/admin/pointer/manifest association. Doctor reports the
 exact store path and leaves it unchanged.
 
-If the original checkout still exists, first use Git to restore its reciprocal
-worktree administration, then run `frigo doctor` from that checkout. Review
-`frigo doctor --repair` only if it offers an unambiguous pointer repair. If the
-checkout or administration is gone, preserve the reported store, inspect its
-`manifest.json` and `history.git`, and recover any needed history to a safe
-location before considering manual cleanup. Doctor never adopts or deletes an
-orphan store.
+If the checkout moved and its Frigo pointer is missing, read `worktreePath` in the reported store's `manifest.json`. If you know that the store belongs to this checkout and the old path is free, use these steps:
+
+1. Move the checkout back to the path in `worktreePath`.
+2. From that checkout, run `git worktree repair`.
+3. Run `frigo doctor` and make sure that it reports a repairable `association-pointer-missing` issue.
+4. Run `frigo doctor --repair` to restore the pointer.
+5. Follow the [worktree move procedure](#moving-a-linked-worktree) again.
+
+If you cannot establish which checkout owns the store, do not write a pointer or move the store. Doctor never adopts or deletes an orphan store.
 
 If Doctor says Git still records a missing checkout, make sure that the
 checkout is permanently deleted before you unlock it. From a surviving checkout
@@ -290,9 +292,8 @@ of the same repository:
 1. Run `git worktree unlock <path>` with the missing checkout path from the issue message.
 2. Run `git worktree prune --dry-run` to see what Git will remove. Pruning affects the whole repository.
 3. If the preview lists only entries you intend to remove, run `git worktree prune`.
-4. Run `frigo doctor --repair` to resync exclusions.
 
-The `orphan-store` issue remains until you handle the store manually.
+If you know that the worktree is permanently gone and Git no longer records it, you can archive the store. Make sure that no Frigo command is running in the repository. Move the entire orphan store reported by `frigo doctor` to a safe location outside the Git repository. Keep its `manifest.json` and `history.git` together. From a surviving checkout, run `frigo doctor --repair` to resync exclusions. You do not need to delete the private history.
 
 ### Recover a stale common operation lock
 

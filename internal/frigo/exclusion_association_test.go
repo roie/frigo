@@ -143,6 +143,7 @@ func TestSiblingAddFailsClosedForMovedWorktreeWithoutPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(moved) })
+	testrepo.Run(t, moved, "worktree", "repair")
 	if err := os.Remove(linked.repo.WorktreeIDPath); err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +158,8 @@ func TestSiblingAddFailsClosedForMovedWorktreeWithoutPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	testrepo.Write(t, mainRoot, "main-notes.md", "private\n")
-	if _, err := NewWorkspace(mainRepo, client, mainRoot).Add(ctx, []string{"main-notes.md"}); err == nil || !strings.Contains(err.Error(), "missing frigo pointer") {
-		t.Fatalf("sibling add error = %v; want missing pointer refusal", err)
+	if _, err := NewWorkspace(mainRepo, client, mainRoot).Add(ctx, []string{"main-notes.md"}); err == nil || !strings.Contains(err.Error(), "has no owner") {
+		t.Fatalf("sibling add error = %v; want ambiguous store refusal", err)
 	}
 	if after, err := os.ReadFile(mainRepo.ExcludePath); err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("exclude changed: %q -> %q, %v", before, after, err)

@@ -235,6 +235,8 @@ func linkedRegistryPaths(repo repository.Repository) ([]string, error) {
 	}
 
 	var paths []string
+	var unclaimedAdmin string
+	currentStore := filepath.Dir(filepath.Clean(repo.RegistryPath))
 	pointerAdmins := make(map[string]string)
 	for _, entry := range entries {
 		admin := filepath.Join(adminRoot, entry.Name())
@@ -246,15 +248,20 @@ func linkedRegistryPaths(repo repository.Repository) ([]string, error) {
 		pointerPath := filepath.Join(admin, "frigo-id")
 		_, statErr := os.Lstat(pointerPath)
 		if os.IsNotExist(statErr) {
-			if checkoutRoot == "" {
-				continue
+			if checkoutRoot != "" {
+				claimedStore, err := storeClaimingCheckout(repo.LinkedStoresDir, checkoutRoot)
+				if err != nil {
+					return nil, err
+				}
+				if claimedStore != "" {
+					if repo.LinkedWorktree && filepath.Clean(repo.Root) == checkoutRoot && currentStore == claimedStore {
+						continue
+					}
+					return nil, fmt.Errorf("worktree %s has a missing frigo pointer; run frigo doctor --repair there", checkoutRoot)
+				}
 			}
-			claimedStore, err := storeClaimingCheckout(repo.LinkedStoresDir, checkoutRoot)
-			if err != nil {
-				return nil, err
-			}
-			if claimedStore != "" && !(repo.LinkedWorktree && filepath.Clean(repo.Root) == checkoutRoot && filepath.Dir(filepath.Clean(repo.RegistryPath)) == claimedStore) {
-				return nil, fmt.Errorf("worktree %s has a missing frigo pointer; run frigo doctor --repair there", checkoutRoot)
+			if unclaimedAdmin == "" {
+				unclaimedAdmin = admin
 			}
 			continue
 		}
@@ -304,7 +311,49 @@ func linkedRegistryPaths(repo repository.Repository) ([]string, error) {
 		}
 		paths = append(paths, registryPath)
 	}
+	if unclaimedAdmin != "" {
+		store, err := unclaimedStoreWithPaths(repo.LinkedStoresDir, currentStore, pointerAdmins)
+		if err != nil {
+			return nil, err
+		}
+		if store != "" {
+			return nil, fmt.Errorf("cannot update exclusions: store %s has no owner and Git worktree record %s has no frigo pointer; run frigo doctor and see \"Recover an orphan store\" in the usage guide", store, unclaimedAdmin)
+		}
+	}
 	return paths, nil
+}
+
+func unclaimedStoreWithPaths(storesDir, currentStore string, pointerAdmins map[string]string) (string, error) {
+	if ok, err := realDirectoryExists(storesDir); err != nil || !ok {
+		return "", err
+	}
+	entries, err := os.ReadDir(storesDir)
+	if err != nil {
+		return "", fmt.Errorf("scan linked frigo stores: %w", err)
+	}
+	for _, entry := range entries {
+		store := filepath.Join(storesDir, entry.Name())
+		if !entry.IsDir() || store == currentStore || pointerAdmins[entry.Name()] != "" {
+			continue
+		}
+		filename := filepath.Join(store, "registry.json")
+		if ok, err := regularFileExists(filename); err != nil {
+			return "", err
+		} else if !ok {
+			if _, err := os.Lstat(filename); os.IsNotExist(err) {
+				continue
+			}
+			return "", fmt.Errorf("invalid linked frigo registry %s", filename)
+		}
+		reg, err := registry.Load(filename)
+		if err != nil {
+			return "", fmt.Errorf("load registry %s: %w", filename, err)
+		}
+		if len(reg.Paths) != 0 {
+			return store, nil
+		}
+	}
+	return "", nil
 }
 
 func recordedCheckoutRoot(admin string) string {
