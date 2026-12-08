@@ -175,9 +175,14 @@ frigo does not install agent-specific instructions or modify files such as `AGEN
 Add this to `AGENTS.md`, `CLAUDE.md`, or your agent's equivalent instruction file:
 
 ```text
-Use `frigo` for local project files that should stay out of the main Git
-history. Before committing, check `frigo status` and commit plans, notes,
-research, or AI working files with `frigo`, not `git`.
+Use `frigo` for local project files that stay out of the main Git history,
+such as plans, notes, research, and AI working files. `frigo list` shows the
+owned paths; new files inside an owned directory already belong to frigo.
+Run `frigo add` only for a local file outside those paths. A Git ignore rule
+alone does not make a file frigo-owned.
+
+`git status` does not show frigo changes. Before finishing, run
+`frigo status` and commit those changes with `frigo commit`, not `git`.
 ```
 
 ## Documentation
