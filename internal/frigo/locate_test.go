@@ -3,6 +3,7 @@ package frigo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 func TestLocateContractReads(t *testing.T) {
 	ws, root := workspaceWithOwnership(t, "docs")
 	ctx := context.Background()
+	assertUnbornHistory(t, ws)
 	testrepo.Write(t, root, "docs/a.md", "first\n")
 	testrepo.Write(t, root, "docs/b.bin", "\x00\xff\n")
 	saveForTest(t, ws, "first")
@@ -97,6 +99,22 @@ func TestLocateContractReads(t *testing.T) {
 		t.Fatalf("show = %q", got)
 	}
 	assertManagedTreeUnchanged(t, history, before)
+}
+
+func assertUnbornHistory(t *testing.T, ws *Workspace) {
+	t.Helper()
+	history, initialized, err := ws.Locate(context.Background())
+	if err != nil || !initialized {
+		t.Fatalf("Locate() = %q, %v, %v", history, initialized, err)
+	}
+	output, err := exec.Command("git", "--git-dir="+history, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").Output()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() != 1 || len(output) != 0 {
+		t.Fatalf("unborn HEAD rev-parse = %q, %v; want exit 1 and no output", output, err)
+	}
+	log, err := ws.LogPorcelain(context.Background(), LogOptions{})
+	if err != nil || len(log) != 0 {
+		t.Fatalf("unborn frigo log = %q, %v; want zero bytes", log, err)
+	}
 }
 
 func gitRead(t *testing.T, dir string, env []string, args ...string) string {
