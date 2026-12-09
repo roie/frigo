@@ -209,7 +209,7 @@ test("CI uses least privilege and non-persisted checkout credentials", () => {
 	assert.equal(nonPersistentCount, checkoutCount);
 });
 
-test("CI and release share scriptable output tests on Git 2.23", () => {
+test("CI and release share Git compatibility checks", () => {
 	for (const source of [ciWorkflow, workflow]) {
 		assert.match(
 			source,
@@ -217,10 +217,13 @@ test("CI and release share scriptable output tests on Git 2.23", () => {
 		);
 	}
 	assert.match(workflow, /needs: \[verify, race, compatibility\]/);
+});
+
+test("Git 2.23 runs the scriptable output tests", () => {
 	assert.match(compatibilityWorkflow, /test "\$\(git --version\)" = "git version 2\.23\.0"/);
 	const start = compatibilityWorkflow.indexOf("- name: Run Git 2.23 compatibility tests");
 	assert.notEqual(start, -1, "Git 2.23 compatibility step is missing");
-	const compatibilityStep = compatibilityWorkflow.slice(start);
+	const compatibilityStep = compatibilityWorkflow.slice(start).split("\n\n")[0];
 	for (const testName of [
 		"TestDiffPatchPreservesExactOutput",
 		"TestDiffPatchIncludesAdditionsAndDirectoryDeletions",
@@ -237,6 +240,14 @@ test("CI and release share scriptable output tests on Git 2.23", () => {
 			`${testName} is missing from Git 2.23 coverage`,
 		);
 	}
+});
+
+test("the latest Git job runs the full Go suite against the requested ref", () => {
+	const latestJob = compatibilityWorkflow.split("\n  git-latest:\n")[1];
+	assert.ok(latestJob, "latest Git job is missing");
+	assert.match(latestJob, /ref: \$\{\{ inputs\.ref \}\}/);
+	assert.match(latestJob, /test "\$\(git --version\)" = "git version [^"]+"/);
+	assert.match(latestJob, /^ +run: go test \.\/\.\.\. -count=1$/m);
 });
 
 test("installed launcher bytes are checked before publication on every supported OS", () => {

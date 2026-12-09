@@ -45,3 +45,41 @@ jobs:
         env:
           GOFLAGS: -mod=readonly
         run: go test ./internal/frigo -run '^TestPrivateAttributesPreserveBytesAndDiff$|^TestCommitRejectsStaleHistoryBase$|^TestConcurrentUnbornCommit$|^TestCommitRejectsHistoryBaseDeletedConcurrently$|^TestShowReportsLatestCommitAndFullPatch$|^TestDiffPatchPreservesExactOutput$|^TestDiffPatchIncludesAdditionsAndDirectoryDeletions$|^TestStatusPorcelainEmitsSortedNULRecords$|^TestStatusPorcelainAndDiffPatchDisableFSMonitor$|^TestLogPorcelainEmitsFixedCommitRecords$|^TestShowNameStatusReturnsSortedHistoricalChanges$|^TestShowBlobPreservesExactHistoricalBytes$|^TestLocateContractReads$' -count=1
+
+  git-latest:
+    name: Latest Git Compatibility
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build Git 2.98.0-rc1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libexpat1-dev libssl-dev zlib1g-dev perl
+          prefix="$RUNNER_TEMP/git-latest"
+          tarball="$RUNNER_TEMP/git-2.98.0.rc1.tar.xz"
+          curl -fLsS https://www.kernel.org/pub/software/scm/git/testing/git-2.98.0.rc1.tar.xz -o "$tarball"
+          echo "61d721d14bca3a2dbc9d30e9b6e30e6f1453fbf77f271e1b78741c76b28c58ef  $tarball" | sha256sum --check
+          mkdir "$RUNNER_TEMP/git-latest-src"
+          tar -C "$RUNNER_TEMP/git-latest-src" --strip-components=1 -xf "$tarball"
+          cd "$RUNNER_TEMP/git-latest-src"
+          make -j"$(nproc)" prefix="$prefix" NO_CURL=YesPlease NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Git 2.98.0-rc1
+        run: test "$(git --version)" = "git version 2.98.0.rc1"
+
+      - name: Run full Go suite
+        env:
+          GOFLAGS: -mod=readonly
+        run: go test ./... -count=1
