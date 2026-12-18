@@ -586,6 +586,38 @@ func TestLinkedStoreRejectsEstablishedHistorySymlinkWithoutTargetMutation(t *tes
 	}
 }
 
+func TestLinkedAddRefusesToReinitializeMissingEstablishedHistory(t *testing.T) {
+	for _, missing := range []string{"history.git", "HEAD"} {
+		t.Run(missing, func(t *testing.T) {
+			ws, mainRoot, root := newLinkedWorkspace(t)
+			testrepo.Write(t, root, "note", "saved\n")
+			if _, err := ws.Add(t.Context(), []string{"note"}); err != nil {
+				t.Fatal(err)
+			}
+			saveForTest(t, ws, "save note")
+			path := ws.repo.HistoryDir
+			if missing == "HEAD" {
+				path = filepath.Join(path, missing)
+			}
+			if err := os.Rename(path, filepath.Join(mainRoot, "archived-history")); err != nil {
+				t.Fatal(err)
+			}
+			testrepo.Write(t, root, "other", "new\n")
+
+			if _, err := ws.Add(t.Context(), []string{"other"}); err == nil {
+				t.Fatal("Add() succeeded with incomplete existing history")
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Fatalf("missing history path was recreated or could not be inspected: %v", err)
+			}
+			owned, err := registry.Load(ws.repo.RegistryPath)
+			if err != nil || !owned.OwnsExact("note") || owned.Owns("other") {
+				t.Fatalf("registry changed: %#v, %v", owned, err)
+			}
+		})
+	}
+}
+
 func TestLinkedStoreRequiresExactPointerManifestAgreement(t *testing.T) {
 	tests := []struct {
 		name   string

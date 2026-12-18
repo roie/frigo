@@ -234,8 +234,17 @@ func (w *Workspace) initializeHistory(ctx context.Context) (outErr error) {
 		if err := w.inspectBareHistory(ctx); err != nil {
 			return err
 		}
-	} else if _, err := w.git.WithEnv("GIT_TEMPLATE_DIR=").Output(ctx, "", "init", "--bare", "--quiet", w.repo.HistoryDir); err != nil {
-		return fmt.Errorf("initialize frigo history: %w", err)
+	} else {
+		hasRegistry, err := pathExists(w.repo.RegistryPath)
+		if err != nil {
+			return fmt.Errorf("inspect frigo registry: %w", err)
+		}
+		if hasRegistry {
+			return fmt.Errorf("frigo metadata is incomplete; refusing to create a new history")
+		}
+		if _, err := w.git.WithEnv("GIT_TEMPLATE_DIR=").Output(ctx, "", "init", "--bare", "--quiet", w.repo.HistoryDir); err != nil {
+			return fmt.Errorf("initialize frigo history: %w", err)
+		}
 	}
 	if err := w.linkedStoreBoundary("linked-store-history"); err != nil {
 		return err
