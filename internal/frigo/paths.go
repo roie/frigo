@@ -88,15 +88,22 @@ func (w *Workspace) validateHistory(ctx context.Context) error {
 }
 
 func (w *Workspace) inspectHistory(ctx context.Context) error {
+	if err := w.inspectBareHistory(ctx); err != nil {
+		return err
+	}
+	if err := requireManagedFileContents(w.repo.AttributesPath, nil); err != nil {
+		return fmt.Errorf("validate frigo attributes: %w", err)
+	}
+	return nil
+}
+
+func (w *Workspace) inspectBareHistory(ctx context.Context) error {
 	bare, err := w.git.Output(ctx, "", "--git-dir="+w.repo.HistoryDir, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return fmt.Errorf("frigo history is not a valid bare Git repository: %w", err)
 	}
 	if !strings.EqualFold(bare, "true") {
 		return fmt.Errorf("frigo history is not bare")
-	}
-	if err := requireManagedFileContents(w.repo.AttributesPath, nil); err != nil {
-		return fmt.Errorf("validate frigo attributes: %w", err)
 	}
 	return nil
 }

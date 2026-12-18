@@ -31,10 +31,15 @@ func TestDiffPatchIncludesAdditionsAndDirectoryDeletions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := "diff --git a/docs/empty b/docs/empty\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n" +
-				"diff --git a/docs/new b/docs/new\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..3e757656cf36eca53338e520d134963a44f793f8\n--- /dev/null\n+++ b/docs/new\n@@ -0,0 +1 @@\n+new\n"
+			gitDir := "--git-dir=" + ws.repo.HistoryDir
+			empty := testrepo.Output(t, root, gitDir, "hash-object", "--no-filters", "docs/empty")
+			added := testrepo.Output(t, root, gitDir, "hash-object", "--no-filters", "docs/new")
+			zero := strings.Repeat("0", len(empty))
+			want := "diff --git a/docs/empty b/docs/empty\nnew file mode 100644\nindex " + zero + ".." + empty + "\n" +
+				"diff --git a/docs/new b/docs/new\nnew file mode 100644\nindex " + zero + ".." + added + "\n--- /dev/null\n+++ b/docs/new\n@@ -0,0 +1 @@\n+new\n"
 			if saved {
-				want = "diff --git a/docs/deleted b/docs/deleted\ndeleted file mode 100644\nindex 3367afdbbf91e638efe983616377c60477cc6612..0000000000000000000000000000000000000000\n--- a/docs/deleted\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n" + want
+				deleted := testrepo.Output(t, root, gitDir, "rev-parse", "HEAD:docs/deleted")
+				want = "diff --git a/docs/deleted b/docs/deleted\ndeleted file mode 100644\nindex " + deleted + ".." + zero + "\n--- a/docs/deleted\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n" + want
 			}
 			if string(got) != want {
 				t.Fatalf("DiffPatch() = %q, want %q", got, want)

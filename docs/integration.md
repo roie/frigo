@@ -48,7 +48,7 @@ frigo locate --porcelain=v1 -z
 | --- | --- | --- |
 | History initialized for this worktree | `0` | Absolute path of the history repository, then NUL |
 | Frigo not initialized for this worktree | `0` | Empty |
-| Metadata incomplete, store selection invalid, or history object format incompatible | `1` | Empty; standard error explains |
+| Metadata incomplete, store selection invalid, or Frigo cannot validate the history repository | `1` | Empty; standard error explains |
 | Not inside a non-bare Git worktree | `1` | Empty |
 | Unsupported form | `2` | Empty |
 
@@ -72,4 +72,6 @@ Only the history repository's objects and refs are exposed. Registry, manifest, 
 
 ### Compatibility
 
-Frigo creates SHA-1 history repositories that the minimum supported Git version can read. History is reachable from `HEAD`. If an older Frigo version created a history with a repository extension, such as SHA-256 objects or reftable refs, `locate` v1 reports an error and leaves the history unchanged. Changing the object format or minimum Git version required to read the history needs a new `locate` format version. Moving the repository is not a breaking change while `locate` reports the new path.
+Frigo requires Git 2.23 or newer to run. That minimum does not guarantee that Git 2.23 can read every history. For direct reads, use the same Git installation as Frigo or another Git version that supports the history's storage formats.
+
+New histories use Git's defaults, not the main repository's formats. Frigo does not convert existing histories. The v1 interface returns a path to a Git repository with history reachable from `HEAD` once the first commit exists. It does not guarantee a particular storage format. Treat object IDs as opaque strings and do not assume a fixed length or hash algorithm.

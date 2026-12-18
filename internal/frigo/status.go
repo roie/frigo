@@ -131,12 +131,8 @@ func (w *Workspace) withStatusComparison(ctx context.Context, rawPaths []string,
 	if err != nil {
 		return err
 	}
-	baseOID, err := w.comparisonOID(ctx, base)
-	if err != nil {
-		return err
-	}
 	return w.withTemporaryIndexAt(ctx, base, intentPaths, func(client git.Client) error {
-		return read(client, baseOID, paths)
+		return read(client, base.OID, paths)
 	})
 }
 
