@@ -172,6 +172,11 @@ func (w *Workspace) diagnoseDoctorLocked(ctx context.Context) doctorState {
 	}
 	if state.selected == nil {
 		w.inspectOtherDoctorStores(ctx, &state)
+		if len(state.issues) == 0 {
+			if _, err := os.Lstat(state.repo.ExcludePath); !os.IsNotExist(err) {
+				state.inspectExclusions()
+			}
+		}
 		return state
 	}
 
@@ -577,17 +582,21 @@ func (state *doctorState) inspectSelectedStore(ctx context.Context, w *Workspace
 	}
 
 	if state.hasRegistry {
-		synchronized, err := ignore.Check(state.repo, state.registry)
-		if err != nil {
-			state.add("exclusions-malformed", state.repo.ExcludePath, err.Error(), false)
-		} else if !synchronized {
-			state.add("exclusions-stale", state.repo.ExcludePath, "managed exclusions do not match live Frigo registries", true)
-		}
+		state.inspectExclusions()
 	}
 	if state.repo.LinkedWorktree && state.selected.manifest.ID != "" && state.hasRegistry {
 		state.inspectLifecycleLock(ctx, w)
 	}
 	return incomplete
+}
+
+func (state *doctorState) inspectExclusions() {
+	synchronized, err := ignore.Check(state.repo, state.registry)
+	if err != nil {
+		state.add("exclusions-malformed", state.repo.ExcludePath, err.Error(), false)
+	} else if !synchronized {
+		state.add("exclusions-stale", state.repo.ExcludePath, "managed exclusions do not match live Frigo registries", true)
+	}
 }
 
 func (state *doctorState) validHistory(ctx context.Context, w *Workspace) bool {
@@ -892,9 +901,6 @@ func (w *Workspace) applyDoctorAction(ctx context.Context, action DoctorAction) 
 		}
 		return changed, nil
 	case "exclusions-stale":
-		if state.selected == nil || !state.hasRegistry {
-			return false, fmt.Errorf("current registry is not exactly selected")
-		}
 		if err := ignore.Sync(state.repo, state.registry); err != nil {
 			return false, err
 		}
