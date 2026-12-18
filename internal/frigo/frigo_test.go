@@ -1811,6 +1811,29 @@ func TestRestoreRestoresSavedFilesFromHeadAndKeepsUnsavedNewFiles(t *testing.T) 
 	assertNoTemporaryIndexes(t, ws)
 }
 
+func TestRestoreRefusesToReplaceDirectoryWithSavedFile(t *testing.T) {
+	ws, root := newWorkspace(t)
+	ownForTest(t, ws, "notes")
+	testrepo.Write(t, root, "notes/first", "saved\n")
+	testrepo.Write(t, root, "notes/item", "saved\n")
+	saveForTest(t, ws, "save notes")
+	testrepo.Write(t, root, "notes/first", "edited\n")
+	if err := os.Remove(filepath.Join(root, "notes", "item")); err != nil {
+		t.Fatal(err)
+	}
+	testrepo.Write(t, root, "notes/item/draft", "unsaved\n")
+
+	if _, err := ws.Restore(t.Context(), []string{"notes"}); err == nil {
+		t.Fatal("Restore() succeeded despite an unsaved directory in the way")
+	}
+	if got := testrepo.Read(t, root, "notes/item/draft"); got != "unsaved\n" {
+		t.Fatalf("draft = %q, want unsaved contents", got)
+	}
+	if got := testrepo.Read(t, root, "notes/first"); got != "edited\n" {
+		t.Fatalf("first = %q, want unchanged contents", got)
+	}
+}
+
 func TestRestoreRejectsUnownedPath(t *testing.T) {
 	ws, _ := newWorkspace(t)
 	ownForTest(t, ws, "docs/local")

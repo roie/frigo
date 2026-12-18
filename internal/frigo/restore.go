@@ -1,8 +1,12 @@
 package frigo
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/roie/frigo/internal/git"
 )
@@ -39,12 +43,17 @@ func (w *Workspace) restoreLocked(ctx context.Context, rawPaths []string) ([]str
 	}
 
 	for _, candidate := range paths {
-		output, err := w.privateOutput(ctx, w.git.WithEnv("GIT_ATTR_NOSYSTEM=1"), "ls-tree", "-r", "--name-only", base.OID, "--", candidate)
+		output, err := w.privateOutputBytes(ctx, w.git, "ls-tree", "-r", "-z", "--name-only", base.OID, "--", candidate)
 		if err != nil {
 			return nil, fmt.Errorf("inspect saved path %s: %w", candidate, err)
 		}
-		if output == "" {
+		if len(output) == 0 {
 			return nil, fmt.Errorf("%s has no saved version", candidate)
+		}
+		for path := range bytes.SplitSeq(output[:len(output)-1], []byte{0}) {
+			if err := checkRestoreDestination(w.repo.Root, string(path)); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -58,4 +67,26 @@ func (w *Workspace) restoreLocked(ctx context.Context, rawPaths []string) ([]str
 		return nil, err
 	}
 	return paths, nil
+}
+
+func checkRestoreDestination(root, path string) error {
+	filename := root
+	for {
+		component, rest, parent := strings.Cut(path, "/")
+		filename = filepath.Join(filename, component)
+		info, err := os.Lstat(filename)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("inspect restore destination %q: %w", filename, err)
+		}
+		if parent != info.IsDir() {
+			return fmt.Errorf("cannot restore through a file/directory conflict at %q; move it aside first", filename)
+		}
+		if !parent {
+			return nil
+		}
+		path = rest
+	}
 }

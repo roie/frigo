@@ -169,6 +169,7 @@ frigo restore PLAN.md docs/local/
 
 frigo restore writes back the exact bytes from the latest frigo commit.
 Files that were never saved to frigo stay in place, including inside managed directories.
+If a file or directory blocks a saved path, frigo stops before restoring anything. Move the blocking path aside and try again.
 
 Be careful: current uncommitted changes to those paths will be lost.
 
