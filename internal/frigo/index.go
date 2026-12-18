@@ -109,11 +109,9 @@ func (w *Workspace) historicalComparisonOID(ctx context.Context, commitOID strin
 	return w.comparisonOID(ctx, historyBase{})
 }
 
-// statusAtOID preserves Git's porcelain formatting while replacing the private
-// repository's symbolic HEAD with a temporary detached HEAD at oid.
 func (w *Workspace) statusAtOID(ctx context.Context, client git.Client, oid string, args ...string) (string, error) {
 	var output string
-	err := w.withPinnedStatus(oid, func(commandArgs []string) error {
+	err := w.withPinnedStatus(ctx, client, oid, func(commandArgs []string) error {
 		var err error
 		output, err = w.privateOutput(ctx, client, append(commandArgs, args...)...)
 		return err
@@ -126,7 +124,7 @@ func (w *Workspace) statusAtOID(ctx context.Context, client git.Client, oid stri
 
 func (w *Workspace) statusAtOIDBytes(ctx context.Context, client git.Client, oid string, args ...string) ([]byte, error) {
 	var output []byte
-	err := w.withPinnedStatus(oid, func(commandArgs []string) error {
+	err := w.withPinnedStatus(ctx, client, oid, func(commandArgs []string) error {
 		var err error
 		output, err = w.privateOutputBytes(ctx, client, append(commandArgs, args...)...)
 		return err
@@ -137,7 +135,7 @@ func (w *Workspace) statusAtOIDBytes(ctx context.Context, client git.Client, oid
 	return output, nil
 }
 
-func (w *Workspace) withPinnedStatus(oid string, run func(commandArgs []string) error) (returnErr error) {
+func (w *Workspace) withPinnedStatus(ctx context.Context, client git.Client, oid string, run func(commandArgs []string) error) (returnErr error) {
 	gitDir, err := os.MkdirTemp(w.repo.FrigoDir, "temporary-git-dir-*")
 	if err != nil {
 		return fmt.Errorf("allocate pinned frigo status directory: %w", err)
@@ -148,15 +146,27 @@ func (w *Workspace) withPinnedStatus(oid string, run func(commandArgs []string) 
 		}
 	}()
 
+	const unbornRef = "refs/worktree/frigo-status"
 	for filename, contents := range map[string]string{
 		"commondir": w.repo.HistoryDir + "\n",
-		"HEAD":      oid + "\n",
+		"HEAD":      "ref: " + unbornRef + "\n",
 	} {
 		if err := os.WriteFile(filepath.Join(gitDir, filename), []byte(contents), 0o600); err != nil {
 			return fmt.Errorf("write pinned frigo %s: %w", filename, err)
 		}
 	}
-	return run([]string{"--git-dir=" + gitDir})
+	if err := os.Mkdir(filepath.Join(gitDir, "reftable"), 0o700); err != nil {
+		return fmt.Errorf("create pinned frigo reftable directory: %w", err)
+	}
+	gitDirArg := "--git-dir=" + gitDir
+	pin := []string{"symbolic-ref", "HEAD", unbornRef}
+	if oid != "" {
+		pin = []string{"update-ref", "--no-deref", "HEAD", oid}
+	}
+	if _, err := w.privateOutput(ctx, client, append([]string{gitDirArg}, pin...)...); err != nil {
+		return fmt.Errorf("pin frigo status HEAD: %w", err)
+	}
+	return run([]string{gitDirArg})
 }
 
 func (w *Workspace) resolveHistoryBase(ctx context.Context) (historyBase, error) {

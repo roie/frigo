@@ -120,7 +120,6 @@ func TestPublicAttributesOrderFileCannotChangeMachinePatch(t *testing.T) {
 	if err := os.WriteFile(ws.repo.AttributesPath, []byte("notes/z\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Prove the same bytes reorder Git's patch when used as its order file.
 	var reordered []byte
 	err = ws.withTemporaryIndexAt(ctx, historyBase{}, nil, func(client git.Client) error {
 		var err error

@@ -8,7 +8,7 @@ import (
 
 func printUsage(output io.Writer) {
 	fmt.Fprintln(output, `Usage: frigo <command> [options]
-Commands: add, release, status, list, diff, commit, log, show, restore, doctor, help
+Commands: add, release, status, list, diff, commit, log, show, restore, locate, doctor, help
 Run 'frigo help' for detailed help.`)
 }
 
@@ -34,6 +34,7 @@ Usage:
   frigo show --patch <revision> [-- <path>...]
   frigo show <revision>:<path>
   frigo restore [--] <path>...
+  frigo locate [--porcelain=v1 -z]
   frigo doctor [--repair]
 
 Commands:
@@ -46,6 +47,7 @@ Commands:
   log      Show frigo commit history.
   show     Show one frigo commit and its patch.
   restore  Restore saved owned paths from frigo HEAD.
+  locate   Print the frigo history repository path for read-only Git access.
   doctor   Diagnose metadata, or apply bounded repairs with --repair.
 
 Notes:
@@ -92,6 +94,8 @@ func printCommandUsage(output io.Writer, command string) {
 		fmt.Fprintln(output, "  frigo show <revision>:<path>")
 	case "restore":
 		fmt.Fprintln(output, "Usage: frigo restore [--] <path>...")
+	case "locate":
+		fmt.Fprintln(output, "Usage: frigo locate [--porcelain=v1 -z]")
 	case "doctor":
 		fmt.Fprintln(output, "Usage: frigo doctor [--repair]")
 		fmt.Fprintln(output, "doctor --repair prints a complete repair plan before mutation.")

@@ -10,13 +10,11 @@ import test from "node:test";
 
 assert.ok(process.env.FRIGO_TEST_PACKAGE_ROOT, "test the installed package");
 const certificate = path.join(import.meta.dirname, "fixtures/proxy-cert.pem");
-// Local test-only identity, never used by the runtime or included in the package.
 const tlsOptions = {
 	key: fs.readFileSync(path.join(import.meta.dirname, "fixtures/proxy-key.pem")),
 	cert: fs.readFileSync(certificate),
 };
-// Node #62333 landed in 24.16.0 and 26.1.0; 25.x retains broad suffix matching.
-// Characterize that real native boundary, not a wrapper-specific matcher or skip.
+// Node 25.x retains broad suffix matching: https://github.com/nodejs/node/pull/62333
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
 const dotBoundary =
 	(nodeMajor === 24 && nodeMinor >= 16) ||
@@ -26,8 +24,7 @@ const body = Buffer.from([0, 255, 13, 10, 0, 128, 65, 66]);
 
 function isolatedEnv(overrides = {}) {
 	const env = { ...process.env };
-	// Windows environment keys are case-insensitive. Delete every spelling before
-	// adding overrides instead of clearing one case and accidentally retaining another.
+	// Windows environment keys are case-insensitive.
 	for (const key of Object.keys(env)) {
 		if (
 			/^(.*proxy.*|node_options|node_extra_ca_certs|node_tls_reject_unauthorized)$/i.test(
@@ -93,7 +90,6 @@ async function fixture(
 		}
 		return true;
 	}
-	// Accept both standard HTTP forwarding and CONNECT: transport is not a CLI contract.
 	proxy.on("request", (request, response) => {
 		if (!authorize(request, response)) return;
 		const url = new URL(request.url);

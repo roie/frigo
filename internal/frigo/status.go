@@ -131,12 +131,8 @@ func (w *Workspace) withStatusComparison(ctx context.Context, rawPaths []string,
 	if err != nil {
 		return err
 	}
-	baseOID, err := w.comparisonOID(ctx, base)
-	if err != nil {
-		return err
-	}
 	return w.withTemporaryIndexAt(ctx, base, intentPaths, func(client git.Client) error {
-		return read(client, baseOID, paths)
+		return read(client, base.OID, paths)
 	})
 }
 
@@ -163,11 +159,9 @@ func normalizeStatusPorcelain(output []byte) ([]byte, error) {
 			return nil, fmt.Errorf("invalid frigo status path %q", path)
 		}
 		record := bytes.Clone(raw)
-		if record[0] != ' ' && record[1] == ' ' {
-			// Frigo's temporary intent-to-add index is not staging. Move any
-			// index-only artifact into the worktree column exposed to callers.
-			record[1] = record[0]
-			record[0] = ' '
+		const indexColumn, worktreeColumn = 0, 1
+		if record[indexColumn] != ' ' && record[worktreeColumn] == ' ' {
+			record[indexColumn], record[worktreeColumn] = ' ', record[indexColumn]
 		}
 		records = append(records, porcelainStatusRecord{
 			path:  bytes.Clone(path),

@@ -55,6 +55,54 @@ func TestDoctorFromMainDiagnosesLinkedStoreExclusions(t *testing.T) {
 	assertDoctorIssue(t, result, "exclusions-stale", mainWS.repo.ExcludePath, true)
 }
 
+func TestDoctorRepairsExclusionsAfterLastLinkedStoreIsArchived(t *testing.T) {
+	ws, mainRoot, linkedRoot := newLinkedWorkspace(t)
+	const prefix = "# My rules\r\n/user-before\r\n"
+	const suffix = "/user-after\n/local.txt.keep"
+	if err := os.WriteFile(ws.repo.ExcludePath, []byte(prefix), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testrepo.Write(t, linkedRoot, "local.txt", "linked\n")
+	if _, err := ws.Add(t.Context(), []string{"local.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	existing, err := os.ReadFile(ws.repo.ExcludePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withManaged := string(existing) + suffix
+	if err := os.WriteFile(ws.repo.ExcludePath, []byte(withManaged), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testrepo.Run(t, mainRoot, "worktree", "unlock", linkedRoot)
+	testrepo.Run(t, mainRoot, "worktree", "remove", linkedRoot)
+	mainRepo, err := repository.Discover(t.Context(), gitpkg.Client{Path: "git"}, mainRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainWS := NewWorkspace(mainRepo, ws.git, mainRoot)
+
+	result, err := mainWS.Doctor(t.Context(), DoctorOptions{Repair: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDoctorIssue(t, result, "orphan-store", ws.repo.FrigoDir, false)
+	if got, err := os.ReadFile(ws.repo.ExcludePath); err != nil || string(got) != withManaged {
+		t.Fatalf("exclusions changed before archive: %q, %v", got, err)
+	}
+	if err := os.Rename(ws.repo.FrigoDir, filepath.Join(mainRoot, "archived-store")); err != nil {
+		t.Fatal(err)
+	}
+	assertDoctorIssue(t, diagnoseDoctor(t, mainWS), "exclusions-stale", mainRepo.ExcludePath, true)
+	result, err = mainWS.Doctor(t.Context(), DoctorOptions{Repair: true})
+	if err != nil || len(result.Issues) != 0 {
+		t.Fatalf("Doctor(--repair) = %#v, %v; want healthy", result, err)
+	}
+	if got, err := os.ReadFile(ws.repo.ExcludePath); err != nil || string(got) != prefix+suffix {
+		t.Fatalf("exclusions = %q, %v; want unchanged user rules only", got, err)
+	}
+}
+
 func TestDoctorFromMainDiagnosesLinkedStoreLifecycleLock(t *testing.T) {
 	ws, mainRoot, linkedRoot := newLinkedWorkspace(t)
 	testrepo.Write(t, linkedRoot, "local.txt", "linked\n")
@@ -141,18 +189,40 @@ func TestDoctorOrphanScanDoesNotFollowSymlinkedAdminEntry(t *testing.T) {
 }
 
 func TestDoctorDiagnosesStoreWithStaleAdminPointerAsOrphan(t *testing.T) {
-	ws := newDoctorWorkspace(t, true)
-	id, err := metadata.LoadPointer(ws.repo.WorktreeIDPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store := filepath.Join(ws.repo.LinkedStoresDir, id)
-	if err := os.RemoveAll(ws.repo.Root); err != nil {
-		t.Fatal(err)
-	}
+	for _, name := range []string{"deleted checkout", "broken association"} {
+		t.Run(name, func(t *testing.T) {
+			ws, mainRoot, linkedRoot := newLinkedWorkspace(t)
+			testrepo.Write(t, linkedRoot, "local.txt", "linked\n")
+			if _, err := ws.Add(t.Context(), []string{"local.txt"}); err != nil {
+				t.Fatal(err)
+			}
+			id, err := metadata.LoadPointer(ws.repo.WorktreeIDPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := filepath.Join(ws.repo.LinkedStoresDir, id)
+			want := "stable store has no unique exact live checkout, admin, pointer, and manifest association"
+			if name == "deleted checkout" {
+				if err := os.RemoveAll(linkedRoot); err != nil {
+					t.Fatal(err)
+				}
+				want = "linked worktree checkout " + linkedRoot + " is missing; Git still records it"
+			} else if err := os.Remove(filepath.Join(linkedRoot, ".git")); err != nil {
+				t.Fatal(err)
+			}
 
-	result := diagnoseDoctor(t, ws)
-	assertDoctorIssue(t, result, "orphan-store", store, false)
+			git := gitpkg.Client{Path: "git"}
+			mainRepo, err := repository.Discover(t.Context(), git, mainRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := diagnoseDoctor(t, NewWorkspace(mainRepo, git, mainRoot))
+			issue := assertDoctorIssue(t, result, "orphan-store", store, false)
+			if issue.Message != want {
+				t.Errorf("orphan-store message = %q, want %q", issue.Message, want)
+			}
+		})
+	}
 }
 
 func TestDoctorDiagnosesMissingPointer(t *testing.T) {
@@ -936,15 +1006,16 @@ func diagnoseDoctor(t *testing.T, ws *Workspace) DoctorResult {
 	return result
 }
 
-func assertDoctorIssue(t *testing.T, result DoctorResult, code, path string, repairable bool) {
+func assertDoctorIssue(t *testing.T, result DoctorResult, code, path string, repairable bool) DoctorIssue {
 	t.Helper()
 	for _, issue := range result.Issues {
 		if issue.Code == code && issue.Path == path {
 			if issue.Repairable != repairable {
 				t.Fatalf("issue %s repairable = %v, want %v", code, issue.Repairable, repairable)
 			}
-			return
+			return issue
 		}
 	}
 	t.Fatalf("Doctor() issues = %#v, want %s at %s", result.Issues, code, path)
+	return DoctorIssue{}
 }

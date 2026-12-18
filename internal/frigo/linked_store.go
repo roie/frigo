@@ -41,13 +41,11 @@ func (w *Workspace) ensureLayout(ctx context.Context, allowCreate bool) error {
 			return err
 		}
 		if allowCreate {
-			// Initialization may complete a partial store, but must not repair
-			// unexpected public attributes once ownership has been established.
-			registered, err := pathExists(w.repo.RegistryPath)
+			hasRegistry, err := pathExists(w.repo.RegistryPath)
 			if err != nil {
 				return fmt.Errorf("inspect frigo registry: %w", err)
 			}
-			if registered {
+			if hasRegistry {
 				if err := requireManagedFileContents(w.repo.AttributesPath, nil); err != nil {
 					return fmt.Errorf("validate frigo attributes: %w", err)
 				}
@@ -59,7 +57,7 @@ func (w *Workspace) ensureLayout(ctx context.Context, allowCreate bool) error {
 		return nil
 	}
 	if !allowCreate {
-		return fmt.Errorf("frigo metadata is not initialized for this linked worktree; use frigo add first")
+		return fmt.Errorf("%w for this linked worktree; use frigo add first", errNotInitialized)
 	}
 	return w.initializeLinkedStore(ctx)
 }
@@ -228,8 +226,25 @@ func (w *Workspace) initializeHistory(ctx context.Context) (outErr error) {
 	if err := rejectSymlinksUnder(w.repo.HistoryDir); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("inspect partial frigo history: %w", err)
 	}
-	if _, err := w.git.WithEnv("GIT_TEMPLATE_DIR=").Output(ctx, "", "init", "--bare", "--quiet", w.repo.HistoryDir); err != nil {
-		return fmt.Errorf("initialize frigo history: %w", err)
+	hasHead, err := pathExists(filepath.Join(w.repo.HistoryDir, "HEAD"))
+	if err != nil {
+		return fmt.Errorf("inspect frigo history HEAD: %w", err)
+	}
+	if hasHead {
+		if err := w.inspectBareHistory(ctx); err != nil {
+			return err
+		}
+	} else {
+		hasRegistry, err := pathExists(w.repo.RegistryPath)
+		if err != nil {
+			return fmt.Errorf("inspect frigo registry: %w", err)
+		}
+		if hasRegistry {
+			return fmt.Errorf("frigo metadata is incomplete; refusing to create a new history")
+		}
+		if _, err := w.git.WithEnv("GIT_TEMPLATE_DIR=").Output(ctx, "", "init", "--bare", "--quiet", w.repo.HistoryDir); err != nil {
+			return fmt.Errorf("initialize frigo history: %w", err)
+		}
 	}
 	if err := w.linkedStoreBoundary("linked-store-history"); err != nil {
 		return err
@@ -298,12 +313,8 @@ func (w *Workspace) validateInitializedHistory(ctx context.Context) error {
 	if err := rejectSymlinksUnder(w.repo.HistoryDir); err != nil {
 		return fmt.Errorf("validate frigo history entries: %w", err)
 	}
-	bare, err := w.git.Output(ctx, "", "--git-dir="+w.repo.HistoryDir, "rev-parse", "--is-bare-repository")
-	if err != nil || !strings.EqualFold(bare, "true") {
-		if err == nil {
-			err = fmt.Errorf("repository reports bare=%q", bare)
-		}
-		return fmt.Errorf("frigo history is not a valid bare Git repository: %w", err)
+	if err := w.inspectBareHistory(ctx); err != nil {
+		return err
 	}
 	if err := requireEmptyManagedDirectory(w.repo.HooksDir); err != nil {
 		return fmt.Errorf("validate frigo hooks: %w", err)

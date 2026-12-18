@@ -134,7 +134,6 @@ func TestMetadataDurabilityInitialPublication(t *testing.T) {
 			hook := "atomic-directory-sync-" + file
 			process := startCLI(t, binary, root, processHooks{fail: []string{hook}}, "add", "private.local")
 			assertProcessFailure(t, process, "induced test failure at "+hook)
-			// Initialization retains its published association evidence and can be resumed.
 			repo := discoverRepository(t, root)
 			stores, err := os.ReadDir(repo.LinkedStoresDir)
 			if err != nil || len(stores) != 1 {

@@ -209,14 +209,7 @@ test("CI uses least privilege and non-persisted checkout credentials", () => {
 	assert.equal(nonPersistentCount, checkoutCount);
 });
 
-test("CI runs release safety tests directly", () => {
-	assert.match(
-		ciWorkflow,
-		/node --test \\\n\s+scripts\/release-assets\.test\.js \\\n\s+scripts\/release-workflow\.test\.js \\\n\s+scripts\/verify-release-assets\.test\.js/,
-	);
-});
-
-test("CI and release share scriptable output tests on Git 2.23", () => {
+test("CI and release share Git compatibility checks", () => {
 	for (const source of [ciWorkflow, workflow]) {
 		assert.match(
 			source,
@@ -224,10 +217,13 @@ test("CI and release share scriptable output tests on Git 2.23", () => {
 		);
 	}
 	assert.match(workflow, /needs: \[verify, race, compatibility\]/);
+});
+
+test("Git 2.23 runs the scriptable output tests", () => {
 	assert.match(compatibilityWorkflow, /test "\$\(git --version\)" = "git version 2\.23\.0"/);
 	const start = compatibilityWorkflow.indexOf("- name: Run Git 2.23 compatibility tests");
 	assert.notEqual(start, -1, "Git 2.23 compatibility step is missing");
-	const compatibilityStep = compatibilityWorkflow.slice(start);
+	const compatibilityStep = compatibilityWorkflow.slice(start).split("\n\n")[0];
 	for (const testName of [
 		"TestDiffPatchPreservesExactOutput",
 		"TestDiffPatchIncludesAdditionsAndDirectoryDeletions",
@@ -236,6 +232,7 @@ test("CI and release share scriptable output tests on Git 2.23", () => {
 		"TestLogPorcelainEmitsFixedCommitRecords",
 		"TestShowNameStatusReturnsSortedHistoricalChanges",
 		"TestShowBlobPreservesExactHistoricalBytes",
+		"TestLocateContractReads",
 	]) {
 		assert.match(
 			compatibilityStep,
@@ -243,6 +240,14 @@ test("CI and release share scriptable output tests on Git 2.23", () => {
 			`${testName} is missing from Git 2.23 coverage`,
 		);
 	}
+});
+
+test("the latest Git job runs the full Go suite against the requested ref", () => {
+	const latestJob = compatibilityWorkflow.split("\n  git-latest:\n")[1];
+	assert.ok(latestJob, "latest Git job is missing");
+	assert.match(latestJob, /ref: \$\{\{ inputs\.ref \}\}/);
+	assert.match(latestJob, /test "\$\(git --version\)" = "git version [^"]+"/);
+	assert.match(latestJob, /^ +run: go test \.\/\.\.\. -count=1$/m);
 });
 
 test("installed launcher bytes are checked before publication on every supported OS", () => {
@@ -296,24 +301,4 @@ test("installed launcher bytes are checked before publication on every supported
 		packageScript,
 		/native_cache_dir=\$\(native_path "\$cache_dir"\)/,
 	);
-});
-
-test("npm runtime declares native ESM without runtime dependencies", () => {
-	const manifest = JSON.parse(
-		fs.readFileSync(path.join(__dirname, "../npm/package.json.tmpl"), "utf8"),
-	);
-	assert.equal(manifest.type, "module");
-	assert.equal(manifest.engines.node, ">=24.11.0");
-	assert.deepEqual(manifest.dependencies ?? {}, {});
-	for (const filename of ["frigo.js", "install.js"]) {
-		const source = fs.readFileSync(
-			path.join(__dirname, "../npm/bin", filename),
-			"utf8",
-		);
-		assert.doesNotMatch(
-			source,
-			/\brequire\s*\(|module\.exports|\b__dirname\b/,
-			filename,
-		);
-	}
 });

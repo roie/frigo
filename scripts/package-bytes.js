@@ -1,4 +1,3 @@
-// Runs against an installed npm launcher and local release assets, never a registry release.
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -16,8 +15,7 @@ function execute(command, args, expectedStatus = 0) {
 }
 
 function runFrigo(args, expectedStatus = 0) {
-	// Execute the installed JS entrypoint directly: Windows .cmd shims cannot
-	// be spawned without a shell, and no shell should handle machine bytes.
+	// Windows .cmd shims require a shell: https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
 	const result = execute(process.execPath, [launcher, ...args], expectedStatus);
 	if (expectedStatus === 0) {
 		assert.deepEqual(result.stderr, Buffer.alloc(0));
@@ -51,7 +49,13 @@ execute("git", ["commit", "--quiet", "-m", "initial"]);
 
 const original = Buffer.from([0, 0xff, 1, 0x0a, 0]);
 fs.writeFileSync(path.join(repo, "data.bin"), original);
+assert.deepEqual(runFrigo(["locate", "--porcelain=v1", "-z"]), Buffer.alloc(0));
 runFrigo(["add", "data.bin"]);
+const located = runFrigo(["locate", "--porcelain=v1", "-z"]);
+assert.equal(located.indexOf(0), located.length - 1, "locate output must be one NUL-terminated path");
+const history = located.subarray(0, -1).toString("utf8");
+assert.ok(path.isAbsolute(history));
+assert.equal(execute("git", [`--git-dir=${history}`, "rev-parse", "--is-bare-repository"]).stdout.toString(), "true\n");
 assert.deepEqual(runFrigo(["list", "-z"]), Buffer.from("data.bin\0"));
 assert.deepEqual(runFrigo(["ls", "-z"]), Buffer.from("data.bin\0"));
 assert.deepEqual(runFrigo(["status", "--porcelain=v1", "-z"]), Buffer.from(" A data.bin\0"));
@@ -98,7 +102,7 @@ assert.deepEqual(runFrigo(["diff", "--patch"]), deletedPatch);
 runFrigo(["commit", "-a", "-m", "delete text file"]);
 assert.deepEqual(runFrigo(["show", "--patch", "HEAD"]), deletedPatch);
 assert.deepEqual(runFrigo(["show", "--name-status", "-z", "HEAD"]), Buffer.from("D\0docs/new\0"));
-for (const command of ["status", "log"]) runFrigo([command, "--porcelain="], 2);
+for (const command of ["status", "log", "locate"]) runFrigo([command, "--porcelain="], 2);
 runFrigo(["show", "HEAD:missing"], 1);
 runFrigo(["show", "--patch", "missing-revision"], 1);
 runFrigo(["status", "--porcelain=v1", "-z", "--", "README.md"], 1);

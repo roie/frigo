@@ -120,16 +120,6 @@ func TestSyncUsesPointersAndKeepsUnresolvedWorktreePaths(t *testing.T) {
 	if err := registry.Save(legacyRepo.RegistryPath, registry.Registry{Version: registry.CurrentVersion, Paths: []string{"legacy.txt"}}); err != nil {
 		t.Fatal(err)
 	}
-	orphanID := strings.Repeat("e", 32)
-	orphanStore := filepath.Join(mainRepo.LinkedStoresDir, orphanID)
-	if err := metadata.Save(filepath.Join(orphanStore, "manifest.json"), metadata.Manifest{
-		Version: metadata.CurrentVersion, ID: orphanID, WorktreePath: filepath.Join(root, "orphan"),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := registry.Save(filepath.Join(orphanStore, "registry.json"), registry.Registry{Version: registry.CurrentVersion, Paths: []string{"orphan.txt"}}); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.RemoveAll(staleRoot); err != nil {
 		t.Fatal(err)
 	}
@@ -145,13 +135,30 @@ func TestSyncUsesPointersAndKeepsUnresolvedWorktreePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(contents), "# >>> frigo >>>\n/current.txt\n/main.txt\n/mismatch.txt\n/other.txt\n/stale.txt\n# <<< frigo <<<\n"; got != want {
-		t.Fatalf("exclude = %q, want %q", got, want)
+	want := "# >>> frigo >>>\n/current.txt\n/main.txt\n/mismatch.txt\n/other.txt\n/stale.txt\n# <<< frigo <<<\n"
+	if string(contents) != want {
+		t.Fatalf("exclude = %q, want %q", contents, want)
 	}
-	for _, excluded := range []string{"stale-current.txt", "legacy.txt", "orphan.txt"} {
-		if strings.Contains(string(contents), "/"+excluded) {
-			t.Fatalf("exclude used unagreed association path %q: %q", excluded, contents)
-		}
+
+	orphanID := strings.Repeat("e", 32)
+	orphanStore := filepath.Join(mainRepo.LinkedStoresDir, orphanID)
+	if err := metadata.Save(filepath.Join(orphanStore, "manifest.json"), metadata.Manifest{
+		Version: metadata.CurrentVersion, ID: orphanID, WorktreePath: filepath.Join(root, "orphan"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Save(filepath.Join(orphanStore, "registry.json"), registry.Registry{Version: registry.CurrentVersion, Paths: []string{"orphan.txt"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Sync(linkedRepo, owned); err == nil || !strings.Contains(err.Error(), "has no owner") {
+		t.Fatalf("Sync with an ambiguous store = %v, want ambiguous store refusal", err)
+	}
+	testrepo.Run(t, root, "worktree", "remove", legacyRoot)
+	if err := Sync(linkedRepo, owned); err != nil {
+		t.Fatal(err)
+	}
+	if contents, err := os.ReadFile(linkedRepo.ExcludePath); err != nil || string(contents) != want {
+		t.Fatalf("exclude after removing pointerless worktree = %q, %v; want %q", contents, err, want)
 	}
 }
 

@@ -146,6 +146,9 @@ if [ "$(node -p 'require(process.argv[1]).version' "$(native_path "$pkg_dir/pack
 fi
 node - "$pkg_dir/package.json" <<'NODE'
 const manifest = require(process.argv[2]);
+if (manifest.engines?.node !== '>=24.11.0') {
+	throw new Error(`expected Node.js >=24.11.0, got ${manifest.engines?.node}`);
+}
 if (Object.keys(manifest.dependencies ?? {}).length > 0) {
 	throw new Error(`unexpected runtime dependencies: ${JSON.stringify(manifest.dependencies)}`);
 }

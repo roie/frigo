@@ -129,7 +129,7 @@ test("lock release does not remove a replacement lock", async (t) => {
 	const lockPath = path.join(root, "binary.lock");
 	const release = await runtime.acquireLock(lockPath);
 	fs.writeFileSync(lockPath, "replacement-owner\n");
-	await release();
+	release();
 	assert.equal(fs.readFileSync(lockPath, "utf8"), "replacement-owner\n");
 });
 
@@ -157,6 +157,37 @@ test("lock is released when the holder is interrupted", { skip: process.platform
 	const exited = new Promise((resolve) => child.once("exit", (_code, signal) => resolve(signal)));
 	child.kill("SIGINT");
 	assert.equal(await exited, "SIGINT");
+	assert.equal(fs.existsSync(lockPath), false);
+});
+
+test("interrupting lock creation does not strand the lock", { skip: process.platform === "win32", timeout: 5000 }, async (t) => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "frigo-signal-open-test-"));
+	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	const lockPath = path.join(root, "binary.lock");
+	const installUrl = pathToFileURL(
+		path.join(process.env.FRIGO_TEST_PACKAGE_ROOT, "bin/install.js"),
+	).href;
+	const child = spawn(process.execPath, ["--input-type=module", "-e", `
+		import fs from "node:fs";
+		const lockPath = ${JSON.stringify(lockPath)};
+		const { acquireLock } = await import(${JSON.stringify(installUrl)});
+		const openSync = fs.openSync;
+		let interrupted = false;
+		fs.openSync = (...args) => {
+			const fd = openSync(...args);
+			if (args[0] === lockPath && args[1] === "wx") {
+				interrupted = true;
+				process.kill(process.pid, "SIGTERM");
+			}
+			return fd;
+		};
+		await acquireLock(lockPath);
+		if (!interrupted) throw new Error("lock creation was not interrupted");
+		setInterval(() => {}, 1000);
+	`], { stdio: "inherit" });
+	t.after(() => child.kill("SIGKILL"));
+	const signal = await new Promise((resolve) => child.once("exit", (_code, signal) => resolve(signal)));
+	assert.equal(signal, "SIGTERM");
 	assert.equal(fs.existsSync(lockPath), false);
 });
 

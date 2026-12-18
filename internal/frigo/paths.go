@@ -67,7 +67,7 @@ func (w *Workspace) loadRegistryFile() (registry.Registry, error) {
 		return registry.Registry{}, fmt.Errorf("frigo metadata is incomplete: registry and history must exist together")
 	}
 	if !registryExists {
-		return registry.Registry{}, fmt.Errorf("frigo metadata is not initialized; use frigo add first")
+		return registry.Registry{}, fmt.Errorf("%w; use frigo add first", errNotInitialized)
 	}
 
 	owned, err := registry.Load(w.repo.RegistryPath)
@@ -78,18 +78,32 @@ func (w *Workspace) loadRegistryFile() (registry.Registry, error) {
 }
 
 func (w *Workspace) validateHistory(ctx context.Context) error {
+	if err := w.inspectHistory(ctx); err != nil {
+		return err
+	}
+	if err := w.ensurePrivateAttributes(); err != nil {
+		return fmt.Errorf("ensure frigo private attributes: %w", err)
+	}
+	return nil
+}
+
+func (w *Workspace) inspectHistory(ctx context.Context) error {
+	if err := w.inspectBareHistory(ctx); err != nil {
+		return err
+	}
+	if err := requireManagedFileContents(w.repo.AttributesPath, nil); err != nil {
+		return fmt.Errorf("validate frigo attributes: %w", err)
+	}
+	return nil
+}
+
+func (w *Workspace) inspectBareHistory(ctx context.Context) error {
 	bare, err := w.git.Output(ctx, "", "--git-dir="+w.repo.HistoryDir, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return fmt.Errorf("frigo history is not a valid bare Git repository: %w", err)
 	}
 	if !strings.EqualFold(bare, "true") {
 		return fmt.Errorf("frigo history is not bare")
-	}
-	if err := requireManagedFileContents(w.repo.AttributesPath, nil); err != nil {
-		return fmt.Errorf("validate frigo attributes: %w", err)
-	}
-	if err := w.ensurePrivateAttributes(); err != nil {
-		return fmt.Errorf("ensure frigo private attributes: %w", err)
 	}
 	return nil
 }
@@ -316,8 +330,6 @@ func validatePathText(path string) error {
 	return nil
 }
 
-// Validate before adoption can initialize metadata or change ownership. WalkDir
-// does not follow descendant symlinks, whose targets are not being adopted.
 func (w *Workspace) validateDescendantPaths(paths []string) error {
 	for _, candidate := range paths {
 		filename := filepath.Join(w.repo.Root, filepath.FromSlash(candidate))

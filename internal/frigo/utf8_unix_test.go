@@ -227,7 +227,6 @@ func TestCommitValidatesInheritedIndexPathsWithoutRewritingHistory(t *testing.T)
 	invalid := "notes/bad-" + string([]byte{0xff})
 	testrepo.Write(t, root, invalid, "historical\n")
 	testrepo.Write(t, root, "good", "old\n")
-	// This fixture reproduces history written by older Frigo releases.
 	saveForTest(t, ws, "existing history")
 	base, err := ws.resolveHistoryBase(context.Background())
 	if err != nil {
@@ -246,7 +245,6 @@ func TestCommitValidatesInheritedIndexPathsWithoutRewritingHistory(t *testing.T)
 	if after := privateCommitObjects(t, ws); after != before {
 		t.Fatalf("new commit objects: %q", after)
 	}
-	// A full commit may remove the invalid historical path, without rewriting old commits.
 	result, err = ws.Commit(context.Background(), CommitOptions{All: true, Message: "remove invalid path"})
 	if err != nil || !result.Committed {
 		t.Fatalf("removal Commit() = %#v, %v", result, err)

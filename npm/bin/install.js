@@ -408,24 +408,35 @@ async function decompressAndVerify(compressedPath, temporaryBinaryPath, entry) {
 	}
 }
 
-async function releaseOwnedLock(lockPath, owner) {
-	try {
-		if ((await fsp.readFile(lockPath, "utf8")) === owner) {
-			await fsp.rm(lockPath, { force: true });
-		}
-	} catch {
-		// Lock cleanup is best-effort and must not mask launcher results.
-	}
-}
-
-function releaseOwnedLockSync(lockPath, owner) {
+function tryReleaseOwnedLock(lockPath, owner) {
 	try {
 		if (fs.readFileSync(lockPath, "utf8") === owner) {
 			fs.rmSync(lockPath, { force: true });
 		}
-	} catch {
-		// Lock cleanup is best-effort and must not mask the signal.
+	} catch {}
+}
+
+function createLock(lockPath, owner) {
+	let fd;
+	try {
+		fd = fs.openSync(lockPath, "wx", 0o600);
+	} catch (error) {
+		if (error.code === "EEXIST") return false;
+		throw error;
 	}
+	try {
+		try {
+			fs.writeFileSync(fd, owner);
+		} finally {
+			fs.closeSync(fd);
+		}
+	} catch (error) {
+		try {
+			fs.rmSync(lockPath, { force: true });
+		} catch {}
+		throw error;
+	}
+	return true;
 }
 
 const LOCK_RELEASE_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -434,40 +445,33 @@ async function acquireLock(lockPath, options = {}) {
 	const maxWaitMs = options.maxWaitMs ?? LOCK_MAX_WAIT_MS;
 	const pollMs = options.pollMs ?? LOCK_POLL_MS;
 	const startedAt = Date.now();
-	while (true) {
-		const owner = `${process.pid}-${Math.random().toString(16).slice(2)}\n`;
-		let handle;
-		try {
-			handle = await fsp.open(lockPath, "wx", 0o600);
-			await handle.writeFile(owner);
-			await handle.close();
-			handle = undefined;
-			// An interrupted first-run download must not leave a lock that blocks
-			// every later launch; release it, then let the signal end the process.
-			const onSignal = (signal) => {
-				releaseOwnedLockSync(lockPath, owner);
-				process.kill(process.pid, signal);
-			};
-			for (const signal of LOCK_RELEASE_SIGNALS) process.once(signal, onSignal);
-			return () => {
-				for (const signal of LOCK_RELEASE_SIGNALS) process.off(signal, onSignal);
-				return releaseOwnedLock(lockPath, owner);
-			};
-		} catch (error) {
-			if (handle) {
-				await handle.close().catch(() => {});
-				await releaseOwnedLock(lockPath, owner);
-			}
-			if (error.code !== "EEXIST") throw error;
-		}
+	const owner = `${process.pid}-${Math.random().toString(16).slice(2)}\n`;
+	let acquired = false;
+	const release = () => {
+		for (const signal of LOCK_RELEASE_SIGNALS) process.off(signal, onLockSignal);
+		if (acquired) tryReleaseOwnedLock(lockPath, owner);
+	};
+	const onLockSignal = (signal) => {
+		release();
+		process.kill(process.pid, signal);
+	};
+	for (const signal of LOCK_RELEASE_SIGNALS) process.once(signal, onLockSignal);
 
-		if (Date.now() - startedAt >= maxWaitMs) {
-			throw new Error(
-				`Timed out waiting for frigo binary download lock: ${lockPath}; ` +
-					"verify that no Frigo installer is running, then remove it manually",
-			);
+	try {
+		while (!createLock(lockPath, owner)) {
+			if (Date.now() - startedAt >= maxWaitMs) {
+				throw new Error(
+					`Timed out waiting for frigo binary download lock: ${lockPath}; ` +
+						"verify that no Frigo installer is running, then remove it manually",
+				);
+			}
+			await new Promise((resolve) => setTimeout(resolve, pollMs));
 		}
-		await new Promise((resolve) => setTimeout(resolve, pollMs));
+		acquired = true;
+		return release;
+	} catch (error) {
+		release();
+		throw error;
 	}
 }
 
@@ -531,7 +535,7 @@ async function ensureBinary(options = {}) {
 			await fsp.rm(temporaryBinaryPath, { force: true });
 		}
 	} finally {
-		await releaseLock();
+		releaseLock();
 	}
 
 	return destination;

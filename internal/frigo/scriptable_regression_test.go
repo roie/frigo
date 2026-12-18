@@ -31,10 +31,15 @@ func TestDiffPatchIncludesAdditionsAndDirectoryDeletions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := "diff --git a/docs/empty b/docs/empty\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n" +
-				"diff --git a/docs/new b/docs/new\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..3e757656cf36eca53338e520d134963a44f793f8\n--- /dev/null\n+++ b/docs/new\n@@ -0,0 +1 @@\n+new\n"
+			gitDir := "--git-dir=" + ws.repo.HistoryDir
+			empty := testrepo.Output(t, root, gitDir, "hash-object", "--no-filters", "docs/empty")
+			added := testrepo.Output(t, root, gitDir, "hash-object", "--no-filters", "docs/new")
+			zero := strings.Repeat("0", len(empty))
+			want := "diff --git a/docs/empty b/docs/empty\nnew file mode 100644\nindex " + zero + ".." + empty + "\n" +
+				"diff --git a/docs/new b/docs/new\nnew file mode 100644\nindex " + zero + ".." + added + "\n--- /dev/null\n+++ b/docs/new\n@@ -0,0 +1 @@\n+new\n"
 			if saved {
-				want = "diff --git a/docs/deleted b/docs/deleted\ndeleted file mode 100644\nindex 3367afdbbf91e638efe983616377c60477cc6612..0000000000000000000000000000000000000000\n--- a/docs/deleted\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n" + want
+				deleted := testrepo.Output(t, root, gitDir, "rev-parse", "HEAD:docs/deleted")
+				want = "diff --git a/docs/deleted b/docs/deleted\ndeleted file mode 100644\nindex " + deleted + ".." + zero + "\n--- a/docs/deleted\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n" + want
 			}
 			if string(got) != want {
 				t.Fatalf("DiffPatch() = %q, want %q", got, want)
@@ -128,7 +133,6 @@ func TestStatusPorcelainAndDiffPatchDisableFSMonitor(t *testing.T) {
 	testrepo.Run(t, root, "config", "--file", config, "core.fsmonitor", hook)
 	// Git 2.23 predates GIT_CONFIG_GLOBAL, so also supply a private HOME.
 	client := ws.git.WithEnv("GIT_CONFIG_GLOBAL="+config, "HOME="+filepath.Dir(config), "FRIGO_MARKER_FILE="+marker)
-	// First prove this executable really is invoked as a Git fsmonitor hook.
 	control := client.WithEnv("GIT_INDEX_FILE=" + filepath.Join(t.TempDir(), "control-index"))
 	args := []string{"--git-dir=" + ws.repo.HistoryDir, "--work-tree=" + root}
 	if _, err := control.Output(ctx, root, append(args, "read-tree", "HEAD")...); err != nil {

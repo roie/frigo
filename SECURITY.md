@@ -24,5 +24,5 @@ No response or remediation timeline is promised, and a report does not guarantee
 Frigo is convenience tooling, not a security boundary or secret storage. Managed
 files remain readable on disk, and their history is local Git data, not encrypted
 storage or a backup. Deliberate force-adds, direct index changes, and modified
-ignore rules can bypass its ordinary main-Git protections. See the README's
-limitations before using Frigo with sensitive files.
+ignore rules can bypass its ordinary main-Git protections. See the
+[limitations](docs/usage.md#limitations) before using Frigo with sensitive files.
